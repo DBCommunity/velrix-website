@@ -496,9 +496,9 @@ function DemoTeaser() {
 /* ---------- Pricing ---------- */
 function Pricing() {
   const tiers = [
-    { name: "Reception", setup: "€995", price: "€249", desc: "Nooit meer een gemiste oproep", features: ["Digitale receptionist neemt 24/7 op", "Beantwoordt vragen over diensten, prijzen en openingstijden", "Plant afspraken direct in je agenda", "Doorverbinden naar een medewerker", "Persoonlijke onboarding, wij regelen alles"], highlighted: false, cta: "Start met Reception" },
-    { name: "Reception +", setup: "€1.495", price: "€399", desc: "Meer afspraken, minder no-shows", features: ["Alles uit Reception", "WhatsApp- en sms-bevestigingen", "Maandrapport met gesprekken en afspraken", "Maandelijkse optimalisatie van je receptionist"], highlighted: true, cta: "Kies Reception +" },
-    { name: "Multi-vestiging", setup: "Op maat", price: "vanaf €699", desc: "Voor ketens en dealerbedrijven", features: ["Alles uit Reception +", "Meerdere vestigingen en agenda's", "Koppeling met je garage- of DMS-software", "Vaste contactpersoon"], highlighted: false, cta: "Vraag offerte aan" },
+    { name: "Reception", setup: "€995", price: "€249", desc: "Nooit meer een gemiste oproep", features: ["Digitale receptionist neemt 24/7 op", "Beantwoordt vragen over diensten, prijzen en openingstijden", "Plant afspraken direct in uw agenda", "Doorverbinden naar een medewerker", "Persoonlijke onboarding, wij regelen alles"], highlighted: false, cta: "Start met Reception" },
+    { name: "Reception +", setup: "€1.495", price: "€399", desc: "Meer afspraken, minder no-shows", features: ["Alles uit Reception", "WhatsApp- en sms-bevestigingen", "Maandrapport met gesprekken en afspraken", "Maandelijkse optimalisatie van uw receptionist"], highlighted: true, cta: "Kies Reception +" },
+    { name: "Multi-vestiging", setup: "Op maat", price: "vanaf €699", desc: "Voor ketens en dealerbedrijven", features: ["Alles uit Reception +", "Meerdere vestigingen en agenda's", "Koppeling met uw garage- of DMS-software", "Vaste contactpersoon"], highlighted: false, cta: "Vraag offerte aan" },
   ];
   return (
     <section id="prijzen" className="section">
@@ -524,7 +524,7 @@ function Pricing() {
           ))}
         </div>
         <p style={{ textAlign: "center", marginTop: 28, fontSize: 14.5, color: "var(--text-muted)" }}>
-          Twijfel je of het loont? <Link to="/calculator" style={{ color: "var(--gold)", textDecoration: "underline", textUnderlineOffset: 3 }}>Reken uit wat gemiste oproepen je nu kosten</Link>.
+          Twijfelt u of het loont? <Link to="/calculator" style={{ color: "var(--gold)", textDecoration: "underline", textUnderlineOffset: 3 }}>Reken uit wat gemiste oproepen u nu kosten</Link>.
         </p>
       </div>
     </section>
