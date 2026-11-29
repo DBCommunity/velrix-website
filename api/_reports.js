@@ -42,7 +42,7 @@ export function renderReportHtml({ orgName, period, stats }) {
 <div style="max-width:560px;margin:0 auto;padding:32px 20px">
   <p style="font-size:13px;letter-spacing:.08em;color:#8a733f;text-transform:uppercase;margin:0">VELRIX maandrapport · ${label}</p>
   <h1 style="font-size:24px;margin:10px 0 6px">${escapeHtml(orgName)}</h1>
-  <p style="color:#555;margin:0 0 22px">Dit deed je digitale receptionist deze maand voor je.</p>
+  <p style="color:#555;margin:0 0 22px">Dit deed uw digitale receptionist deze maand voor u.</p>
   <div style="background:#fff;border-radius:12px;padding:8px 20px">
     <table style="width:100%;border-collapse:collapse;font-size:15px">
       ${row("Gesprekken aangenomen", handled)}
@@ -122,7 +122,7 @@ export async function runMonthlyReports(supabase, { period, dryRun }) {
 
     try {
       const [y, m] = period.split("-").map(Number);
-      await sendEmail(s.billing_email, `Je VELRIX-rapport over ${MONTHS[m - 1]}: ${stats.calls_total - stats.calls_missed} gesprekken aangenomen`, renderReportHtml({ orgName, period, stats }));
+      await sendEmail(s.billing_email, `Uw VELRIX-rapport over ${MONTHS[m - 1]}: ${stats.calls_total - stats.calls_missed} gesprekken aangenomen`, renderReportHtml({ orgName, period, stats }));
       await supabase.from("monthly_reports").insert({
         organization_id: s.organization_id, period: range.startDate,
         calls_total: stats.calls_total, calls_missed: stats.calls_missed,

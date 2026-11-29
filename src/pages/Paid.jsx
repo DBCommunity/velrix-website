@@ -20,12 +20,12 @@ export default function Paid() {
       <SiteNav />
       <main className="paid-hero">
         <CheckCircle2 size={44} color="#c9a668" strokeWidth={1.6} />
-        <h1>Bedankt, we gaan voor je aan de slag</h1>
+        <h1>Bedankt, we gaan voor u aan de slag</h1>
         <p>
-          Is je betaling gelukt? Dan ontvang je binnen één werkdag een mail met de volgende stappen voor de installatie.
-          Het maandbedrag wordt voortaan automatisch geïncasseerd. Je facturen vind je in je klantportaal.
+          Is uw betaling gelukt? Dan ontvangt u binnen één werkdag een mail met de volgende stappen voor de installatie.
+          Het maandbedrag wordt voortaan automatisch geïncasseerd. Uw facturen vindt u in uw klantportaal.
         </p>
-        <p>Ging er iets mis met betalen? Neem gerust contact op, dan sturen we een nieuwe link.</p>
+        <p>Ging er iets mis met betalen? Neem gerust contact met ons op, dan sturen we een nieuwe link.</p>
         <a href="mailto:daniel@velrix.nl"><Mail size={16} /> daniel@velrix.nl</a>
       </main>
       <SiteFooter />
