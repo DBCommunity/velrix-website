@@ -9,3 +9,4 @@
 | D-005 | 2026-11-29 | Businessmodel = dropshipping (geen voorraad), Claude runt de operatie | Besloten | Eigenaar |
 | D-006 | 2026-11-29 | Winnend product (voorlopig): draadloze kattenwaterfontein + filters, kattenmerk "Purrwell" (werknaam) | Aanbevolen, definitief na samples | Claude |
 | D-007 | 2026-11-29 | Leverancier: VS-magazijn verplicht (geen de-minimis meer); CJdropshipping-API als eerste koppeling, handmatige modus als standaard | Voorstel | Claude |
+| D-008 | 2026-11-29 | Geen samples/testfase: direct live; orders gaan automatisch naar leverancier zodra CJ-key staat | Besloten | Eigenaar |
