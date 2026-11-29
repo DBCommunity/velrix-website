@@ -35,13 +35,18 @@ function readParams(sp) {
   return out;
 }
 
-export default function Calculator() {
+/**
+ * Props (allemaal optioneel) — gebruikt door de persoonlijke
+ * landingspagina /voor/<slug> (ProspectLanding.jsx) om dezelfde
+ * calculator met een eigen kop en extra secties te tonen.
+ */
+export default function Calculator({ pageTitle, heading, intro, eyebrow, children } = {}) {
   const { openBooking } = useBooking();
   const [sp, setSp] = useSearchParams();
   const [vals, setVals] = useState(() => readParams(sp));
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => { document.title = "Wat kost een gemist telefoontje? — VELRIX"; }, []);
+  useEffect(() => { document.title = pageTitle || "Wat kost een gemist telefoontje? — VELRIX"; }, [pageTitle]);
 
   useEffect(() => {
     const next = new URLSearchParams();
@@ -111,8 +116,9 @@ export default function Calculator() {
       <SiteNav />
       <main className="calc-wrap">
         <div className="calc-head">
-          <h1>Wat kost een gemist telefoontje jouw garage?</h1>
-          <p>Vul vier getallen in. Je ziet direct hoeveel omzet er elke maand naar de concurrent gaat, omdat er niemand opneemt.</p>
+          {eyebrow && <div className="calc-eyebrow" style={{ justifyContent: "center", color: "var(--gold)", marginBottom: 14 }}>{eyebrow}</div>}
+          <h1>{heading || "Wat kost een gemist telefoontje jouw garage?"}</h1>
+          <p>{intro || "Vul vier getallen in. Je ziet direct hoeveel omzet er elke maand naar de concurrent gaat, omdat er niemand opneemt."}</p>
         </div>
 
         <div className="calc-grid">
@@ -168,6 +174,7 @@ export default function Calculator() {
           Rekenmodel: 22 werkdagen per maand. We nemen aan dat ca. 1 op 3 bellers zonder gehoor later terugbelt; die tellen we niet als verlies.
           Het is een schatting, geen garantie.
         </p>
+        {children}
       </main>
       <SiteFooter />
     </div>

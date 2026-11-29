@@ -19,12 +19,15 @@
  *     Vertrouwt de request-body niet; haalt de betaling met onze eigen
  *     API-key op bij Mollie (zie api/_mollie.js).
  *   - monthly-report: Vercel Cron met CRON_SECRET, óf een admin.
+ *   - prospect-page: publieke landingspagina /voor/<slug>; geeft alleen
+ *     naam + plaats van die ene prospect terug (zie api/_prospects.js).
  */
 import { getServiceClient } from "../_supabase.js";
 import { resolveOrgFromRequest } from "../_orgAuth.js";
 import { getSchemaForOrg, validateCustomFields } from "../_customFields.js";
 import { isMollieConfigured, createPaymentLink, cancelMollieSubscription, handleWebhook as handleMollieWebhook } from "../_mollie.js";
 import { runMonthlyReports } from "../_reports.js";
+import { handleProspects, handleProspectPage } from "../_prospects.js";
 import crypto from "node:crypto";
 
 function requireAdmin(auth, res) {
@@ -1099,6 +1102,7 @@ export default async function handler(req, res) {
   // Takken zonder ingelogde gebruiker — zie de toelichting bovenaan.
   if (resource === "mollie-webhook") return handleMollieWebhook(req, res, await getServiceClient());
   if (resource === "monthly-report") return handleMonthlyReport(req, res, await getServiceClient());
+  if (resource === "prospect-page") return handleProspectPage(req, res, await getServiceClient());
 
   const auth = await resolveOrgFromRequest(req);
   const supabase = await getServiceClient();
@@ -1115,6 +1119,7 @@ export default async function handler(req, res) {
     case "ai_settings": return handleReadOnlyOrgData(req, res, supabase, auth, "ai_settings");
     case "invoices": return handleInvoices(req, res, supabase, auth);
     case "overview": return handleOverview(req, res, supabase, auth);
+    case "prospects": return requireAdmin(auth, res) && handleProspects(req, res, supabase);
     default:
       res.status(404).json({ error: "Onbekende resource." });
   }

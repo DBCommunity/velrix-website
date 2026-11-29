@@ -1,10 +1,11 @@
 import React from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { Gauge, LayoutDashboard, Building2, Users, Tags, ListTree, UserCog, CalendarClock, Wrench, Bot, Receipt, CreditCard, Settings2, LogOut } from "lucide-react";
+import { Gauge, LayoutDashboard, Building2, Users, Tags, ListTree, UserCog, CalendarClock, Wrench, Bot, Receipt, CreditCard, Settings2, LogOut, Mailbox } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 
 const NAV = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/admin/prospects", label: "Prospects", icon: Mailbox },
   { to: "/admin/organizations", label: "Organisaties", icon: Building2 },
   { to: "/admin/users", label: "Gebruikers", icon: UserCog },
   { to: "/admin/branches", label: "Branches", icon: Tags },

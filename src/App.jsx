@@ -10,6 +10,7 @@ import Terms from "./pages/Terms.jsx";
 import Privacy from "./pages/Privacy.jsx";
 import Calculator from "./pages/Calculator.jsx";
 import Paid from "./pages/Paid.jsx";
+import ProspectLanding from "./pages/ProspectLanding.jsx";
 import AdminConnect from "./pages/AdminConnect.jsx";
 
 // PUUR — volledig geïsoleerde demo-site (fictief creatief contentbureau,
@@ -61,6 +62,7 @@ const AdminCustomers = lazy(() => import("./pages/admin/AdminCustomers.jsx"));
 const AdminCustomerDetail = lazy(() => import("./pages/admin/AdminCustomerDetail.jsx"));
 const AdminAppointments = lazy(() => import("./pages/admin/AdminAppointments.jsx"));
 const AdminServices = lazy(() => import("./pages/admin/AdminServices.jsx"));
+const AdminProspects = lazy(() => import("./pages/admin/AdminProspects.jsx"));
 const AdminAiReceptionists = lazy(() => import("./pages/admin/AdminAiReceptionists.jsx"));
 const AdminInvoices = lazy(() => import("./pages/admin/AdminInvoices.jsx"));
 const AdminSubscriptions = lazy(() => import("./pages/admin/AdminSubscriptions.jsx"));
@@ -139,6 +141,7 @@ export default function App() {
           <Route path="/demo" element={<Demo />} />
           <Route path="/calculator" element={<Calculator />} />
           <Route path="/betaald" element={<Paid />} />
+          <Route path="/voor/:slug" element={<ProspectLanding />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/plan-een-gesprek" element={<PlanMeeting />} />
           <Route path="/algemene-voorwaarden" element={<Terms />} />
@@ -201,6 +204,7 @@ export default function App() {
             <Route path="/admin/customers/:id" element={<Suspense fallback={<PortalFallback />}><AdminCustomerDetail /></Suspense>} />
             <Route path="/admin/appointments" element={<Suspense fallback={<PortalFallback />}><AdminAppointments /></Suspense>} />
             <Route path="/admin/services" element={<Suspense fallback={<PortalFallback />}><AdminServices /></Suspense>} />
+            <Route path="/admin/prospects" element={<Suspense fallback={<PortalFallback />}><AdminProspects /></Suspense>} />
             <Route path="/admin/ai-receptionists" element={<Suspense fallback={<PortalFallback />}><AdminAiReceptionists /></Suspense>} />
             <Route path="/admin/invoices" element={<Suspense fallback={<PortalFallback />}><AdminInvoices /></Suspense>} />
             <Route path="/admin/subscriptions" element={<Suspense fallback={<PortalFallback />}><AdminSubscriptions /></Suspense>} />

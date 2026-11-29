@@ -58,6 +58,12 @@ export const adminApi = {
   cancelBilling: (id) => request(`/api/admin/index?resource=subscriptions&action=cancel-billing&id=${encodeURIComponent(id)}`, { method: "POST" }),
   monthlyReport: ({ period, send } = {}) => request(`/api/admin/index?resource=monthly-report${qs({ period, send: send ? "1" : undefined })}`, { method: "POST" }),
 
+  // Prospects (brief + QR-campagne)
+  listProspects: () => request(`/api/admin/index?resource=prospects`),
+  createProspects: (items) => request(`/api/admin/index?resource=prospects`, { method: "POST", body: JSON.stringify({ items }) }),
+  updateProspect: (id, body) => request(`/api/admin/index?resource=prospects&id=${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteProspect: (id) => request(`/api/admin/index?resource=prospects&id=${encodeURIComponent(id)}`, { method: "DELETE" }),
+
   // Industries (Branches)
   listIndustries: () => request(`/api/admin/index?resource=industries`),
   createIndustry: (body) => request(`/api/admin/index?resource=industries`, { method: "POST", body: JSON.stringify(body) }),
