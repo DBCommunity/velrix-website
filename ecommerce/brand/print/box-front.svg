@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200mm" height="200mm">
+  <rect width="200" height="200" fill="#fbf8f3"/>
+  <rect y="150" width="200" height="50" fill="#2c7a84"/>
+  <circle cx="100" cy="62" r="34" fill="#e3f1f2"/>
+  <path d="M100 36 C 90 50, 85 57, 85 64 a15 15 0 0 0 30 0 c0-7-5-14-15-28z" fill="#2c7a84"/>
+  <text x="100" y="122" text-anchor="middle" font-family="Arial Rounded MT Bold,Arial,sans-serif" font-size="22" font-weight="700" fill="#1d2a2e">Purrwell</text>
+  <text x="100" y="138" text-anchor="middle" font-family="Arial,sans-serif" font-size="8.5" fill="#5b6b70">FLOW · Cordless Water Fountain</text>
+  <text x="100" y="172" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="700" fill="#fff">Fresh, flowing water.</text>
+  <text x="100" y="185" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="#fff">No cord attached.</text>
+</svg>
