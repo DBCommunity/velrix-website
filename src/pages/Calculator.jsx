@@ -19,7 +19,7 @@ const VELRIX_MAAND = 249; // instapprijs Reception, zie Home.jsx Pricing
 
 const FIELDS = [
   { key: "oproepen", label: "Inkomende oproepen per dag", min: 1, max: 150, step: 1, def: 20, suffix: "" },
-  { key: "gemist", label: "Percentage dat je mist (in de werkplaats, na sluitingstijd, in gesprek)", min: 0, max: 80, step: 1, def: 15, suffix: "%" },
+  { key: "gemist", label: "Percentage dat u mist (in de werkplaats, na sluitingstijd, in gesprek)", min: 0, max: 80, step: 1, def: 15, suffix: "%" },
   { key: "conversie", label: "Percentage oproepen dat een afspraak oplevert", min: 5, max: 90, step: 1, def: 30, suffix: "%" },
   { key: "bon", label: "Gemiddelde werkorder (€)", min: 50, max: 2000, step: 10, def: 280, suffix: "" },
 ];
@@ -117,8 +117,8 @@ export default function Calculator({ pageTitle, heading, intro, eyebrow, childre
       <main className="calc-wrap">
         <div className="calc-head">
           {eyebrow && <div className="calc-eyebrow" style={{ justifyContent: "center", color: "var(--gold)", marginBottom: 14 }}>{eyebrow}</div>}
-          <h1>{heading || "Wat kost een gemist telefoontje jouw garage?"}</h1>
-          <p>{intro || "Vul vier getallen in. Je ziet direct hoeveel omzet er elke maand naar de concurrent gaat, omdat er niemand opneemt."}</p>
+          <h1>{heading || "Wat kost een gemist telefoontje uw garage?"}</h1>
+          <p>{intro || "Vul vier getallen in. U ziet direct hoeveel omzet er elke maand naar de concurrent gaat, omdat er niemand opneemt."}</p>
         </div>
 
         <div className="calc-grid">
@@ -154,10 +154,10 @@ export default function Calculator({ pageTitle, heading, intro, eyebrow, childre
             </div>
 
             <div className="calc-roi">
-              VELRIX neemt elke oproep op, 24/7, en plant de afspraak direct in je agenda.
+              VELRIX neemt elke oproep op, 24/7, en plant de afspraak direct in uw agenda.
               {r.roi >= 1
-                ? <> Bij deze cijfers verdien je het maandbedrag <b>{r.roi.toFixed(1).replace(".", ",")}×</b> terug.</>
-                : <> Bij deze cijfers is het verlies nog beperkt. Laten we samen kijken of het voor jou loont.</>}
+                ? <> Bij deze cijfers verdient u het maandbedrag <b>{r.roi.toFixed(1).replace(".", ",")}×</b> terug.</>
+                : <> Bij deze cijfers is het verlies nog beperkt. Laten we samen kijken of het voor u loont.</>}
             </div>
 
             <div className="calc-actions">
