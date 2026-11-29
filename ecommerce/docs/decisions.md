@@ -7,3 +7,5 @@
 | D-003 | 2026-11-28 | Voorkeur voor leverancier met VS-voorraad i.v.m. levertijd en invoerrechten | Voorstel | Claude |
 | D-004 | 2026-11-28 | Aparte GitHub-repo voor het merk | Voorstel — vraag eigenaar | Claude |
 | D-005 | 2026-11-29 | Businessmodel = dropshipping (geen voorraad), Claude runt de operatie | Besloten | Eigenaar |
+| D-006 | 2026-11-29 | Winnend product (voorlopig): draadloze kattenwaterfontein + filters, kattenmerk "Purrwell" (werknaam) | Aanbevolen, definitief na samples | Claude |
+| D-007 | 2026-11-29 | Leverancier: VS-magazijn verplicht (geen de-minimis meer); CJdropshipping-API als eerste koppeling, handmatige modus als standaard | Voorstel | Claude |
