@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2, CreditCard, Plus, Pencil, X, Search } from "lucide-react";
+import { Loader2, CreditCard, Plus, Pencil, X, Search, Link2, Copy, Ban, Mail } from "lucide-react";
 import { adminApi } from "../../lib/adminApi.js";
 import DashboardPageStyles from "../../components/DashboardPageStyles.jsx";
 import DarkSelect from "../../components/DarkSelect.jsx";
@@ -10,7 +10,17 @@ const STATUS_OPTIONS = [
   { value: "opgezegd", label: "opgezegd" },
 ];
 const STATUS_BADGE = { actief: "dp-badge-green", opgezegd: "dp-badge-red", gepauzeerd: "dp-badge-gold" };
-const EMPTY_NEW = { organization_id: "", plan_name: "", notes: "" };
+const EMPTY_NEW = { organization_id: "", plan_name: "", notes: "", price_monthly: "", setup_fee: "", billing_email: "" };
+
+// Snelkeuze uit de prijstabel op de homepage (bedragen excl. btw).
+const PLAN_PRESETS = [
+  { value: "Reception", label: "Reception — €995 + €249/mnd", price_monthly: 249, setup_fee: 995 },
+  { value: "Reception +", label: "Reception + — €1.495 + €399/mnd", price_monthly: 399, setup_fee: 1495 },
+  { value: "Founding customer", label: "Founding customer — €995 + €249/mnd", price_monthly: 249, setup_fee: 995 },
+];
+
+const eur = (n) => (n == null || n === "" ? "—" : `€${Number(n).toLocaleString("nl-NL", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`);
+const num = (v) => (v === "" || v == null ? null : Number(v));
 
 export default function AdminSubscriptions() {
   const [loading, setLoading] = useState(true);
@@ -23,7 +33,10 @@ export default function AdminSubscriptions() {
   // Inline bewerken: losse state per geopende rij, kan het
   // aanmaakformulier nooit beïnvloeden.
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({ plan_name: "", status: "actief", notes: "" });
+  const [editForm, setEditForm] = useState({ plan_name: "", status: "actief", notes: "", price_monthly: "", setup_fee: "", billing_email: "" });
+  const [billingBusy, setBillingBusy] = useState(null);
+  const [report, setReport] = useState(null);
+  const [reportBusy, setReportBusy] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState(null);
 
@@ -54,7 +67,7 @@ export default function AdminSubscriptions() {
 
   const startEdit = (row) => {
     setEditingId(row.id);
-    setEditForm({ plan_name: row.plan_name, status: row.status, notes: row.notes || "" });
+    setEditForm({ plan_name: row.plan_name, status: row.status, notes: row.notes || "", price_monthly: row.price_monthly ?? "", setup_fee: row.setup_fee ?? "", billing_email: row.billing_email || "" });
     setEditError(null);
   };
   const cancelEdit = () => {
@@ -68,7 +81,10 @@ export default function AdminSubscriptions() {
     try {
       // Uitsluitend plan_name/status/notes — organization_id wordt hier
       // nooit meegestuurd, en de backend negeert dat veld sowieso.
-      await adminApi.updateSubscription(id, { plan_name: editForm.plan_name, status: editForm.status, notes: editForm.notes });
+      await adminApi.updateSubscription(id, {
+        plan_name: editForm.plan_name, status: editForm.status, notes: editForm.notes,
+        price_monthly: num(editForm.price_monthly), setup_fee: num(editForm.setup_fee), billing_email: editForm.billing_email,
+      });
       setEditingId(null);
       load(); // server blijft de bron van waarheid
       showToast("success", "Abonnement bijgewerkt");
@@ -84,7 +100,7 @@ export default function AdminSubscriptions() {
     setCreating(true);
     setCreateError(null);
     try {
-      await adminApi.createSubscription(newSub);
+      await adminApi.createSubscription({ ...newSub, price_monthly: num(newSub.price_monthly), setup_fee: num(newSub.setup_fee) });
       setShowForm(false);
       setNewSub(EMPTY_NEW);
       load();
@@ -96,18 +112,98 @@ export default function AdminSubscriptions() {
     }
   };
 
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); showToast("success", "Betaallink gekopieerd"); }
+    catch { showToast("error", "Kopiëren mislukt — selecteer de link handmatig."); }
+  };
+
+  const makePaymentLink = async (row) => {
+    setBillingBusy(row.id);
+    try {
+      const updated = await adminApi.createPaymentLink(row.id);
+      load();
+      if (updated?.payment_link) await copy(updated.payment_link);
+    } catch (err) {
+      showToast("error", err.message || "Betaallink maken mislukt.");
+    } finally {
+      setBillingBusy(null);
+    }
+  };
+
+  const stopBilling = async (row) => {
+    if (!window.confirm(`Automatische incasso stoppen voor ${orgName(row.organization_id)}? Het abonnement wordt op 'opgezegd' gezet.`)) return;
+    setBillingBusy(row.id);
+    try {
+      await adminApi.cancelBilling(row.id);
+      load();
+      showToast("success", "Incasso gestopt");
+    } catch (err) {
+      showToast("error", err.message || "Stoppen mislukt.");
+    } finally {
+      setBillingBusy(null);
+    }
+  };
+
+  const runReport = async (send) => {
+    if (send && !window.confirm("Maandrapport over vorige maand nu echt versturen naar alle actieve klanten?")) return;
+    setReportBusy(true);
+    try { setReport(await adminApi.monthlyReport({ send })); }
+    catch (err) { showToast("error", err.message || "Maandrapport mislukt."); }
+    finally { setReportBusy(false); }
+  };
+
+  const mrr = rows.filter((r) => r.status === "actief").reduce((sum, r) => sum + (Number(r.price_monthly) || 0), 0);
+
+  const billingCell = (s) => {
+    if (s.mollie_subscription_id) return <span className="dp-badge dp-badge-green">automatisch</span>;
+    if (s.payment_link) return (
+      <button className="dp-btn-ghost" style={{ padding: "4px 8px", fontSize: 12 }} onClick={() => copy(s.payment_link)}><Copy size={12} /> Link wacht op betaling</button>
+    );
+    return <span className="dp-badge dp-badge-gray">handmatig</span>;
+  };
+
   return (
     <div>
       <DashboardPageStyles />
       <div className="dp-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <h1 className="dp-title">Abonnementen</h1>
-          <p className="dp-sub">Alle actieve, gepauzeerde en opgezegde abonnementen.</p>
+          <p className="dp-sub">Alle actieve, gepauzeerde en opgezegde abonnementen. MRR (actief, excl. btw): <b style={{ color: "var(--text)" }}>{eur(mrr)}</b></p>
         </div>
-        <button className="dp-btn" onClick={() => setShowForm((v) => !v)}><Plus size={15} /> Nieuw abonnement</button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="dp-btn-ghost" disabled={reportBusy} onClick={() => runReport(false)}>
+            {reportBusy ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />} Maandrapport testen
+          </button>
+          <button className="dp-btn" onClick={() => setShowForm((v) => !v)}><Plus size={15} /> Nieuw abonnement</button>
+        </div>
       </div>
 
       {toast && <div className={`dp-toast ${toast.type === "success" ? "dp-toast-success" : "dp-toast-error"}`}>{toast.msg}</div>}
+
+      {report && (
+        <div className="dp-card" style={{ marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong>Maandrapport {report.period}</strong>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button className="dp-btn" disabled={reportBusy} onClick={() => runReport(true)}>Nu versturen</button>
+              <button className="dp-btn-ghost" onClick={() => setReport(null)}><X size={13} /></button>
+            </div>
+          </div>
+          {report.results.length === 0 ? <p className="dp-sub" style={{ marginTop: 8 }}>Geen actieve abonnementen.</p> : (
+            <table className="dp-table" style={{ marginTop: 12 }}>
+              <thead><tr><th>Organisatie</th><th>Gesprekken</th><th>Gemist</th><th>Afspraken</th><th>Naar</th><th>Resultaat</th></tr></thead>
+              <tbody>
+                {report.results.map((r) => (
+                  <tr key={r.organization_id}>
+                    <td>{r.name}</td><td>{r.calls_total ?? "—"}</td><td>{r.calls_missed ?? "—"}</td><td>{r.appointments_total ?? "—"}</td>
+                    <td>{r.to || "—"}</td><td>{r.sent ? "verstuurd" : r.error || r.skipped}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
 
       {showForm && (
         <div className="dp-card" style={{ marginBottom: 16 }}>
@@ -125,11 +221,32 @@ export default function AdminSubscriptions() {
             </div>
             <div className="dp-field" style={{ marginBottom: 0 }}>
               <label className="dp-label">Pakket</label>
-              <input className="dp-input" value={newSub.plan_name} onChange={(e) => setNewSub((f) => ({ ...f, plan_name: e.target.value }))} required />
+              <DarkSelect
+                value={PLAN_PRESETS.some((p) => p.value === newSub.plan_name) ? newSub.plan_name : ""}
+                onChange={(val) => {
+                  const p = PLAN_PRESETS.find((x) => x.value === val);
+                  setNewSub((f) => (p ? { ...f, plan_name: p.value, price_monthly: p.price_monthly, setup_fee: p.setup_fee } : f));
+                }}
+                options={PLAN_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+                placeholder="— Kies een pakket of typ hieronder —"
+              />
+              <input className="dp-input" style={{ marginTop: 8 }} placeholder="Pakketnaam" value={newSub.plan_name} onChange={(e) => setNewSub((f) => ({ ...f, plan_name: e.target.value }))} required />
             </div>
             <div className="dp-field" style={{ marginBottom: 0 }}>
               <label className="dp-label">Notities (optioneel)</label>
               <input className="dp-input" value={newSub.notes} onChange={(e) => setNewSub((f) => ({ ...f, notes: e.target.value }))} />
+            </div>
+            <div className="dp-field" style={{ marginBottom: 0 }}>
+              <label className="dp-label">Maandbedrag (€, excl. btw)</label>
+              <input type="number" step="0.01" min="0" className="dp-input" value={newSub.price_monthly} onChange={(e) => setNewSub((f) => ({ ...f, price_monthly: e.target.value }))} />
+            </div>
+            <div className="dp-field" style={{ marginBottom: 0 }}>
+              <label className="dp-label">Setup (€, excl. btw)</label>
+              <input type="number" step="0.01" min="0" className="dp-input" value={newSub.setup_fee} onChange={(e) => setNewSub((f) => ({ ...f, setup_fee: e.target.value }))} />
+            </div>
+            <div className="dp-field" style={{ marginBottom: 0 }}>
+              <label className="dp-label">Factuur-e-mail (voor incasso + maandrapport)</label>
+              <input type="email" className="dp-input" value={newSub.billing_email} onChange={(e) => setNewSub((f) => ({ ...f, billing_email: e.target.value }))} />
             </div>
             {createError && <div className="dp-toast dp-toast-error" style={{ gridColumn: "1 / -1", marginBottom: 0 }}>{createError}</div>}
             <div style={{ display: "flex", gap: 8 }}>
@@ -160,16 +277,25 @@ export default function AdminSubscriptions() {
             </div>
           ) : (
             <table className="dp-table">
-              <thead><tr><th>Organisatie</th><th>Pakket</th><th>Status</th><th>Gestart</th><th></th></tr></thead>
+              <thead><tr><th>Organisatie</th><th>Pakket</th><th>Per maand</th><th>Status</th><th>Incasso</th><th>Gestart</th><th></th></tr></thead>
               <tbody>
                 {visibleRows.map((s) => (
                   <React.Fragment key={s.id}>
                     <tr>
                       <td>{orgName(s.organization_id)}</td>
                       <td>{s.plan_name}</td>
+                      <td>{eur(s.price_monthly)}</td>
                       <td><span className={`dp-badge ${STATUS_BADGE[s.status] || "dp-badge-gray"}`}>{s.status}</span></td>
+                      <td>{billingCell(s)}</td>
                       <td>{s.started_at}</td>
-                      <td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        {s.mollie_subscription_id ? (
+                          <button className="dp-btn-ghost" style={{ padding: "5px 9px", fontSize: 12, marginRight: 6 }} disabled={billingBusy === s.id} onClick={() => stopBilling(s)}><Ban size={13} /> Incasso stoppen</button>
+                        ) : s.status !== "opgezegd" && (
+                          <button className="dp-btn-ghost" style={{ padding: "5px 9px", fontSize: 12, marginRight: 6 }} disabled={billingBusy === s.id} onClick={() => makePaymentLink(s)} title="Maakt een Mollie-betaallink (setup + eerste maand) en kopieert die. Na betaling start de maandelijkse incasso automatisch.">
+                            {billingBusy === s.id ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />} Betaallink
+                          </button>
+                        )}
                         {editingId === s.id ? (
                           <button className="dp-btn-ghost" style={{ padding: "5px 9px", fontSize: 12 }} onClick={cancelEdit}><X size={13} /> Annuleren</button>
                         ) : (
@@ -179,7 +305,7 @@ export default function AdminSubscriptions() {
                     </tr>
                     {editingId === s.id && (
                       <tr>
-                        <td colSpan={5} style={{ background: "var(--surface)", padding: "16px 20px" }}>
+                        <td colSpan={7} style={{ background: "var(--surface)", padding: "16px 20px" }}>
                           <div className="dp-grid dp-cols-3" style={{ alignItems: "end" }}>
                             <div className="dp-field" style={{ marginBottom: 0 }}>
                               <label className="dp-label">Pakket</label>
@@ -198,6 +324,18 @@ export default function AdminSubscriptions() {
                             <div className="dp-field" style={{ marginBottom: 0 }}>
                               <label className="dp-label">Notities</label>
                               <input className="dp-input" value={editForm.notes} onChange={(e) => setEditForm((f) => ({ ...f, notes: e.target.value }))} disabled={savingEdit} />
+                            </div>
+                            <div className="dp-field" style={{ marginBottom: 0 }}>
+                              <label className="dp-label">Maandbedrag (€, excl. btw)</label>
+                              <input type="number" step="0.01" min="0" className="dp-input" value={editForm.price_monthly} onChange={(e) => setEditForm((f) => ({ ...f, price_monthly: e.target.value }))} disabled={savingEdit || Boolean(s.mollie_subscription_id)} title={s.mollie_subscription_id ? "Stop eerst de incasso om het bedrag te wijzigen." : undefined} />
+                            </div>
+                            <div className="dp-field" style={{ marginBottom: 0 }}>
+                              <label className="dp-label">Setup (€, excl. btw)</label>
+                              <input type="number" step="0.01" min="0" className="dp-input" value={editForm.setup_fee} onChange={(e) => setEditForm((f) => ({ ...f, setup_fee: e.target.value }))} disabled={savingEdit} />
+                            </div>
+                            <div className="dp-field" style={{ marginBottom: 0 }}>
+                              <label className="dp-label">Factuur-e-mail</label>
+                              <input type="email" className="dp-input" value={editForm.billing_email} onChange={(e) => setEditForm((f) => ({ ...f, billing_email: e.target.value }))} disabled={savingEdit} />
                             </div>
                           </div>
                           {editError && <div className="dp-toast dp-toast-error" style={{ marginTop: 12, marginBottom: 0 }}>{editError}</div>}

@@ -133,10 +133,10 @@ die "nee" zeiden en pas het aan voordat je verder opschaalt.
 
 ## 8. Wat er technisch nog moet gebeuren (in volgorde van omzet-impact)
 
-1. ✅ `/calculator`: verkooptool voor gemiste omzet, deelbaar via de link. *(staat live na deploy)*
-2. Prijzen op de homepage aanpassen naar §3. Weg met "testfase", erbij een case study.
-3. Automatische incasso: Mollie- of Stripe-abonnementen in plaats van handmatige facturen. Cashflow!
-4. Maandrapport per klant ("VELRIX nam 112 gesprekken aan, 38 afspraken") als e-mail. Dit voorkomt opzeggen.
+1. ✅ `/calculator`: verkooptool voor gemiste omzet, deelbaar via de link.
+2. ✅ Prijzen op de homepage aangepast naar §3. "Testfase" is weg. *Nog doen: case study toevoegen zodra die er is.*
+3. ✅ Automatische incasso via Mollie. Admin → Abonnementen → **Betaallink**: de klant betaalt setup + eerste maand via iDEAL, daarna incasseert Mollie elke maand automatisch en verschijnt de factuur in het portaal.
+4. ✅ Maandrapport per klant per e-mail (Resend), automatisch op de 1e van de maand. Test eerst via Admin → Abonnementen → **Maandrapport testen**.
 5. Self-service onboarding (klant vult openingstijden/diensten zelf in) zodat het schaalt.
 6. Doorverwijslink in het klantportaal.
 

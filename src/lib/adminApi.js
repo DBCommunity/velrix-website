@@ -54,6 +54,9 @@ export const adminApi = {
   listSubscriptions: (organizationId) => request(`/api/admin/index?resource=subscriptions${qs({ organization_id: organizationId })}`),
   createSubscription: (body) => request(`/api/admin/index?resource=subscriptions`, { method: "POST", body: JSON.stringify(body) }),
   updateSubscription: (id, body) => request(`/api/admin/index?resource=subscriptions&id=${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  createPaymentLink: (id) => request(`/api/admin/index?resource=subscriptions&action=payment-link&id=${encodeURIComponent(id)}`, { method: "POST" }),
+  cancelBilling: (id) => request(`/api/admin/index?resource=subscriptions&action=cancel-billing&id=${encodeURIComponent(id)}`, { method: "POST" }),
+  monthlyReport: ({ period, send } = {}) => request(`/api/admin/index?resource=monthly-report${qs({ period, send: send ? "1" : undefined })}`, { method: "POST" }),
 
   // Industries (Branches)
   listIndustries: () => request(`/api/admin/index?resource=industries`),

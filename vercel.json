@@ -2,5 +2,8 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "crons": [
+    { "path": "/api/admin/index?resource=monthly-report", "schedule": "0 7 1 * *" }
   ]
 }

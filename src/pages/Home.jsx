@@ -496,21 +496,25 @@ function DemoTeaser() {
 /* ---------- Pricing ---------- */
 function Pricing() {
   const tiers = [
-    { name: "Starter", price: "Website + Chatbot", features: ["Bedrijfswebsite op maat", "24/7 chatbot voor klantvragen", "Offerteformulier ingebouwd", "Persoonlijke onboarding"], highlighted: false, cta: "Start met Starter" },
-    { name: "Groei", price: "Website + Chatbot + AI Receptionist", features: ["Alles uit Starter", "Digitale receptionist voor telefoontjes", "Automatische agendakoppeling", "WhatsApp- en e-mailbevestigingen", "Maandelijkse optimalisatie"], highlighted: true, cta: "Kies voor Groei" },
-    { name: "Pro", price: "Volledig AI-systeem", features: ["Alles uit Groei", "Koppeling met bedrijfssoftware & facturatie", "Automatisering planning", "Dedicated implementatieteam"], highlighted: false, cta: "Vraag offerte aan" },
+    { name: "Reception", setup: "€995", price: "€249", desc: "Nooit meer een gemiste oproep", features: ["Digitale receptionist neemt 24/7 op", "Beantwoordt vragen over diensten, prijzen en openingstijden", "Plant afspraken direct in je agenda", "Doorverbinden naar een medewerker", "Persoonlijke onboarding, wij regelen alles"], highlighted: false, cta: "Start met Reception" },
+    { name: "Reception +", setup: "€1.495", price: "€399", desc: "Meer afspraken, minder no-shows", features: ["Alles uit Reception", "WhatsApp- en sms-bevestigingen", "Maandrapport met gesprekken en afspraken", "Maandelijkse optimalisatie van je receptionist"], highlighted: true, cta: "Kies Reception +" },
+    { name: "Multi-vestiging", setup: "Op maat", price: "vanaf €699", desc: "Voor ketens en dealerbedrijven", features: ["Alles uit Reception +", "Meerdere vestigingen en agenda's", "Koppeling met je garage- of DMS-software", "Vaste contactpersoon"], highlighted: false, cta: "Vraag offerte aan" },
   ];
   return (
     <section id="prijzen" className="section">
       <div className="max-w-7xl mx-auto px-6 lg:px-10">
-        <SectionHeading eyebrow="Prijzen — testfase" title="Een startaanbod, bewust laag gehouden" sub="€995 implementatie + €199 per maand voor het testpakket. Geen bewezen marktprijs — we testen dit nu met de eerste klanten." align="center" />
+        <SectionHeading eyebrow="Prijzen" title="Verdient zichzelf terug met één extra klant per maand" sub="Eenmalige setup plus een vast maandbedrag, excl. btw. Maandelijks opzegbaar met een opzegtermijn van één maand." align="center" />
         <div className="grid lg:grid-cols-3 gap-6 mt-14 items-center">
           {tiers.map((t, i) => (
             <Reveal delay={i * 100} key={t.name}>
               <div className={`price-card ${t.highlighted ? "price-card-highlight" : ""}`}>
                 {t.highlighted && <span className="price-badge">Meest gekozen</span>}
                 <h3 className="price-name">{t.name}</h3>
-                <p className="price-desc">{t.price}</p>
+                <p className="price-desc">{t.desc}</p>
+                <p style={{ marginTop: 14, fontSize: 34, fontWeight: 600, color: "var(--text)", lineHeight: 1.1 }}>
+                  {t.price}<span style={{ fontSize: 14, fontWeight: 400, color: "var(--text-muted)" }}> / maand</span>
+                </p>
+                <p style={{ marginTop: 4, fontSize: 13, color: "var(--text-muted)" }}>Setup: {t.setup}</p>
                 <ul className="price-features">
                   {t.features.map((f) => (<li key={f}><Check size={14} strokeWidth={2.5} />{f}</li>))}
                 </ul>
@@ -519,6 +523,9 @@ function Pricing() {
             </Reveal>
           ))}
         </div>
+        <p style={{ textAlign: "center", marginTop: 28, fontSize: 14.5, color: "var(--text-muted)" }}>
+          Twijfel je of het loont? <Link to="/calculator" style={{ color: "var(--gold)", textDecoration: "underline", textUnderlineOffset: 3 }}>Reken uit wat gemiste oproepen je nu kosten</Link>.
+        </p>
       </div>
     </section>
   );

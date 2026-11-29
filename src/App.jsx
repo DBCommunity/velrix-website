@@ -9,6 +9,7 @@ import PlanMeeting from "./pages/PlanMeeting.jsx";
 import Terms from "./pages/Terms.jsx";
 import Privacy from "./pages/Privacy.jsx";
 import Calculator from "./pages/Calculator.jsx";
+import Paid from "./pages/Paid.jsx";
 import AdminConnect from "./pages/AdminConnect.jsx";
 
 // PUUR — volledig geïsoleerde demo-site (fictief creatief contentbureau,
@@ -137,6 +138,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/demo" element={<Demo />} />
           <Route path="/calculator" element={<Calculator />} />
+          <Route path="/betaald" element={<Paid />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/plan-een-gesprek" element={<PlanMeeting />} />
           <Route path="/algemene-voorwaarden" element={<Terms />} />

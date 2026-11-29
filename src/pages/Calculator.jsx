@@ -15,7 +15,7 @@ import { useBooking } from "../components/BookingProvider.jsx";
  * gestuurd ("ik heb het voor u uitgerekend").
  */
 
-const VELRIX_MAAND = 199; // huidige testprijs, zie Home.jsx Pricing
+const VELRIX_MAAND = 249; // instapprijs Reception, zie Home.jsx Pricing
 
 const FIELDS = [
   { key: "oproepen", label: "Inkomende oproepen per dag", min: 1, max: 150, step: 1, def: 20, suffix: "" },

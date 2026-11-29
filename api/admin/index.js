@@ -12,11 +12,20 @@
  *
  * Resources: organizations, users, subscriptions, industries,
  * custom-field-templates, customers, appointments, services, ai_settings,
- * invoices, overview.
+ * invoices, overview, monthly-report, mollie-webhook.
+ *
+ * Uitzonderingen op "elke tak controleert is_velrix_admin":
+ *   - mollie-webhook: aangeroepen door Mollie zelf, zonder gebruiker.
+ *     Vertrouwt de request-body niet; haalt de betaling met onze eigen
+ *     API-key op bij Mollie (zie api/_mollie.js).
+ *   - monthly-report: Vercel Cron met CRON_SECRET, óf een admin.
  */
 import { getServiceClient } from "../_supabase.js";
 import { resolveOrgFromRequest } from "../_orgAuth.js";
 import { getSchemaForOrg, validateCustomFields } from "../_customFields.js";
+import { isMollieConfigured, createPaymentLink, cancelMollieSubscription, handleWebhook as handleMollieWebhook } from "../_mollie.js";
+import { runMonthlyReports } from "../_reports.js";
+import crypto from "node:crypto";
 
 function requireAdmin(auth, res) {
   if (!auth || !auth.isAdmin) {
@@ -442,6 +451,25 @@ async function handleUsers(req, res, supabase, auth) {
 // ---------------------------------------------------------------------
 // subscriptions
 // ---------------------------------------------------------------------
+/** Valideert de optionele facturatievelden. Retourneert null (en stuurt 400) bij ongeldige invoer. */
+function pickBillingFields(body, res) {
+  const out = {};
+  for (const key of ["price_monthly", "setup_fee"]) {
+    if (body[key] === undefined) continue;
+    if (body[key] === null || body[key] === "") { out[key] = null; continue; }
+    const n = Number(body[key]);
+    if (!Number.isFinite(n) || n < 0 || n > 100000) { res.status(400).json({ error: `Ongeldig bedrag voor ${key}.` }); return null; }
+    out[key] = Math.round(n * 100) / 100;
+  }
+  if (body.billing_email !== undefined) {
+    const e = String(body.billing_email || "").trim();
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { res.status(400).json({ error: "Ongeldig e-mailadres." }); return null; }
+    out.billing_email = e || null;
+  }
+  if (body.report_opt_out !== undefined) out.report_opt_out = Boolean(body.report_opt_out);
+  return out;
+}
+
 async function handleSubscriptions(req, res, supabase, auth) {
   if (!requireAdmin(auth, res)) return;
 
@@ -458,9 +486,30 @@ async function handleSubscriptions(req, res, supabase, auth) {
   if (req.method === "POST") {
     const body = req.body || {};
     if (!body.organization_id || !body.plan_name) { res.status(400).json({ error: "organization_id en plan_name zijn verplicht." }); return; }
-    const { data, error } = await supabase.from("subscriptions").insert({ organization_id: body.organization_id, plan_name: body.plan_name, notes: body.notes || null }).select().maybeSingle();
+    const billing = pickBillingFields(body, res);
+    if (!billing) return;
+    const { data, error } = await supabase.from("subscriptions").insert({ organization_id: body.organization_id, plan_name: body.plan_name, notes: body.notes || null, ...billing }).select().maybeSingle();
     if (error) { res.status(500).json({ error: "Aanmaken mislukt." }); return; }
     res.status(201).json(data);
+    return;
+  }
+
+  // Betaallink (Mollie) maken, of automatische incasso stoppen.
+  if (req.method === "POST" && (req.query?.action === "payment-link" || req.query?.action === "cancel-billing")) {
+    const { id, action } = req.query;
+    if (!isMollieConfigured()) { res.status(503).json({ error: "Mollie is nog niet ingesteld (MOLLIE_API_KEY ontbreekt)." }); return; }
+    const { data: sub } = await supabase.from("subscriptions").select("*, organizations(name)").eq("id", id).maybeSingle();
+    if (!sub) { res.status(404).json({ error: "Abonnement niet gevonden." }); return; }
+    const { organizations: org, ...subRow } = sub;
+    try {
+      const data = action === "payment-link"
+        ? await createPaymentLink(supabase, subRow, org?.name || "VELRIX-klant")
+        : await cancelMollieSubscription(supabase, subRow);
+      res.status(200).json(data);
+    } catch (err) {
+      console.error(`subscriptions ${action} mislukt:`, err.message);
+      res.status(err.status && err.status < 500 ? 400 : 502).json({ error: err.message || "Mollie-actie mislukt." });
+    }
     return;
   }
 
@@ -478,6 +527,18 @@ async function handleSubscriptions(req, res, supabase, auth) {
     }
     if (body.plan_name !== undefined) updates.plan_name = body.plan_name;
     if (body.notes !== undefined) updates.notes = body.notes;
+    const billing = pickBillingFields(body, res);
+    if (!billing) return;
+    if (billing.price_monthly !== undefined) {
+      // Bij een lopende Mollie-incasso zou een nieuw bedrag hier niet
+      // doorwerken naar Mollie — dus weigeren in plaats van stil afwijken.
+      const { data: current } = await supabase.from("subscriptions").select("price_monthly, mollie_subscription_id").eq("id", id).maybeSingle();
+      if (current?.mollie_subscription_id && Number(current.price_monthly) !== Number(billing.price_monthly)) {
+        res.status(400).json({ error: "Stop eerst de automatische incasso om het maandbedrag te wijzigen." });
+        return;
+      }
+    }
+    Object.assign(updates, billing);
     // organization_id wordt hier bewust NOOIT verwerkt — een admin kan een
     // subscription hierdoor niet naar een andere organisatie verplaatsen,
     // ook niet als het veld expliciet wordt meegestuurd.
@@ -1006,10 +1067,41 @@ async function handleOverview(req, res, supabase, auth) {
 }
 
 // ---------------------------------------------------------------------
+function isCronRequest(req) {
+  const secret = process.env.CRON_SECRET;
+  const header = req.headers?.authorization || "";
+  if (!secret || !header.startsWith("Bearer ")) return false;
+  const a = Buffer.from(header.slice(7));
+  const b = Buffer.from(secret);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function handleMonthlyReport(req, res, supabase) {
+  const cron = isCronRequest(req);
+  const auth = cron ? null : await resolveOrgFromRequest(req);
+  if (!cron && !requireAdmin(auth, res)) return;
+  try {
+    const result = await runMonthlyReports(supabase, {
+      period: req.query?.period,
+      // Een admin moet expliciet ?send=1 meegeven; anders is het altijd een proefrun.
+      dryRun: cron ? false : req.query?.send !== "1",
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    console.error("monthly-report mislukt:", err);
+    res.status(500).json({ error: "Maandrapport mislukt." });
+  }
+}
+
 export default async function handler(req, res) {
+  const { resource } = req.query || {};
+
+  // Takken zonder ingelogde gebruiker — zie de toelichting bovenaan.
+  if (resource === "mollie-webhook") return handleMollieWebhook(req, res, await getServiceClient());
+  if (resource === "monthly-report") return handleMonthlyReport(req, res, await getServiceClient());
+
   const auth = await resolveOrgFromRequest(req);
   const supabase = await getServiceClient();
-  const { resource } = req.query || {};
 
   switch (resource) {
     case "organizations": return handleOrganizations(req, res, supabase, auth);
