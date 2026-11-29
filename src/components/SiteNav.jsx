@@ -61,6 +61,7 @@ export default function SiteNav() {
             </a>
           ))}
           <Link to="/demo" className="nav-link">Live demo</Link>
+          <Link to="/calculator" className="nav-link">Calculator</Link>
           <Link to="/contact" className="nav-link">Contact</Link>
         </nav>
 
@@ -81,6 +82,7 @@ export default function SiteNav() {
             </a>
           ))}
           <Link to="/demo" className="mobile-link" onClick={() => setOpen(false)}>Live demo</Link>
+          <Link to="/calculator" className="mobile-link" onClick={() => setOpen(false)}>Calculator</Link>
           <Link to="/contact" className="mobile-link" onClick={() => setOpen(false)}>Contact</Link>
           <button onClick={() => { setOpen(false); openBooking(); }} className="btn-gold-sm w-full justify-center mt-2">
             Plan een gesprek
