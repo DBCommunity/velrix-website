@@ -2,6 +2,8 @@
 
 Status: **voorstel, wacht op goedkeuring eigenaar** · Datum: 2026-11-28
 
+Businessmodel: **dropshipping** (geen eigen voorraad), volledig gerund door Claude; eigenaar alleen voor geld/juridisch/accounts.
+
 Doel van deze fase: de technische en operationele infrastructuur ontwerpen waarmee
 Claude een DTC-merk (primair VS, secundair CA, USD) zo zelfstandig mogelijk kan bouwen
 en runnen — zonder Shopify, zonder grote uitgaven, zonder productkeuze.
@@ -53,7 +55,7 @@ en runnen — zonder Shopify, zonder grote uitgaven, zonder productkeuze.
 | E-mail | **Resend** + eigen flow-engine (cron) | Goedkoop, API-first, Claude kan flows zelf bouwen/testen; geen Shopify-afhankelijkheid | Klaviyo (sterker in marketing, duurder bij groei) |
 | Analytics & A/B | **PostHog** (+ Meta/TikTok pixel + server-side conversions zodra ads starten) | Funnels, sessie-replays, feature flags/experimenten in één tool, ruime gratis laag | GA4 (gratis, minder geschikt voor experimenten) |
 | Klantenservice | Eigen chat-widget + support-mailbox, antwoorden via **Claude API (Haiku 5.5)** met vaste kennisbank en refund-regels; escalatie naar eigenaar | Volledige controle over regels/escalatie | Gorgias/Zendesk (duur) |
-| Fulfilment | **Nog geen keuze** — voorkeur voor leverancier met **voorraad in een VS-magazijn** | VS-klant verwacht ±3–7 dagen levering; zie risico "invoerrechten" | Direct vanuit China (goedkoper, trager, duty-risico) |
+| Fulfilment | **Dropshipping** — geen eigen voorraad. Dropship-leverancier met **VS-magazijn** en API (bijv. CJdropshipping/Zendrop-achtig, keuze in fase 4). Order komt binnen → Claude zet hem automatisch door → leverancier verzendt → tracking terug naar klant | Geen voorraadrisico, klein startbudget; VS-klant verwacht ±3–7 dagen levering | Direct vanuit China (goedkoper, trager, invoerrechten-risico) |
 | Code | Nieuwe aparte GitHub-repo voor het merk | Gescheiden van Velrix; schone geschiedenis, eigen secrets | Submap in deze repo (tijdelijk, zoals nu deze docs) |
 
 ### Hoe Claude het bedrijf dagelijks bestuurt

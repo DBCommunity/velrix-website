@@ -4,7 +4,7 @@
 > Losstaand van de VELRIX-website in de rest van deze repo. Plan: verhuizen naar een eigen repo.
 
 ## Businessdoel
-Winstgevend direct-to-consumer merk (geen productdump), primair VS 🇺🇸, secundair CA 🇨🇦,
+Winstgevend dropshipping-merk (geen eigen voorraad, geen productdump), primair VS 🇺🇸, secundair CA 🇨🇦,
 winkelvaluta USD. Optimaliseer **contribution profit**, niet omzet:
 revenue − product cost − shipping − duties − payment fees − refunds − advertising − software − overig.
 
