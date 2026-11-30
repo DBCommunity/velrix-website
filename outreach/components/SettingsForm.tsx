@@ -1,0 +1,176 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { Settings } from "@/database/types";
+import { api } from "./api";
+
+export function SettingsForm({ settings }: { settings: Settings }) {
+  const router = useRouter();
+  const [v, setV] = useState({
+    location: settings.location,
+    latitude: settings.latitude?.toString() ?? "",
+    longitude: settings.longitude?.toString() ?? "",
+    search_radius_km: String(settings.search_radius_km),
+    categories: settings.categories.join(", "),
+    price_eur: (settings.price_cents / 100).toString(),
+    maintenance_offer_enabled: settings.maintenance_offer_enabled,
+    maintenance_price_eur:
+      settings.maintenance_price_cents !== null ? (settings.maintenance_price_cents / 100).toString() : "",
+    maintenance_interval: settings.maintenance_interval,
+    email_sender_name: settings.email_sender_name,
+    email_sender_address: settings.email_sender_address,
+    email_reply_to: settings.email_reply_to,
+    sender_company_name: settings.sender_company_name,
+    sender_phone: settings.sender_phone,
+    sender_kvk_number: settings.sender_kvk_number,
+    sender_address: settings.sender_address,
+    daily_limit: String(settings.daily_limit),
+    preview_base_url: settings.preview_base_url,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const set = (k: keyof typeof v, value: string | boolean) => setV((s) => ({ ...s, [k]: value }));
+  const euroToCents = (s: string) => Math.round(Number(s.replace(",", ".")) * 100);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await api("/api/settings", {
+        method: "PUT",
+        json: {
+          location: v.location,
+          latitude: v.latitude,
+          longitude: v.longitude,
+          search_radius_km: v.search_radius_km,
+          categories: v.categories.split(",").map((c) => c.trim()).filter(Boolean),
+          price_cents: euroToCents(v.price_eur),
+          maintenance_offer_enabled: v.maintenance_offer_enabled,
+          maintenance_price_cents: v.maintenance_price_eur ? euroToCents(v.maintenance_price_eur) : null,
+          maintenance_interval: v.maintenance_interval,
+          email_sender_name: v.email_sender_name,
+          email_sender_address: v.email_sender_address,
+          email_reply_to: v.email_reply_to,
+          sender_company_name: v.sender_company_name,
+          sender_phone: v.sender_phone,
+          sender_kvk_number: v.sender_kvk_number,
+          sender_address: v.sender_address,
+          daily_limit: v.daily_limit,
+          preview_base_url: v.preview_base_url,
+        },
+      });
+      setSaved(true);
+      router.refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = (k: keyof typeof v, label: string, opts: { type?: string; hint?: string; step?: string } = {}) => (
+    <div>
+      <label htmlFor={k} className="label">
+        {label}
+      </label>
+      <input
+        id={k}
+        type={opts.type ?? "text"}
+        step={opts.step}
+        className="input"
+        value={v[k] as string}
+        onChange={(e) => set(k, e.target.value)}
+      />
+      {opts.hint && <p className="hint">{opts.hint}</p>}
+    </div>
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-8">
+      <section className="card space-y-4 p-6">
+        <h2 className="font-semibold">Zoekgebied</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input("location", "Locatie (plaats of adres)", { hint: "Middelpunt van de zoektocht naar bedrijven." })}
+          {input("search_radius_km", "Zoekradius (km)", { type: "number" })}
+          {input("latitude", "Breedtegraad (optioneel)", { type: "number", step: "any", hint: "Wordt in Fase 2 automatisch bepaald uit de locatie." })}
+          {input("longitude", "Lengtegraad (optioneel)", { type: "number", step: "any" })}
+        </div>
+        <div>
+          <label htmlFor="categories" className="label">
+            Categorieën (komma-gescheiden)
+          </label>
+          <textarea
+            id="categories"
+            className="input min-h-[80px]"
+            value={v.categories}
+            onChange={(e) => set("categories", e.target.value)}
+          />
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-6">
+        <h2 className="font-semibold">Prijs</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input("price_eur", "Verkoopprijs website (€, eenmalig)", { type: "number", step: "0.01" })}
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={v.maintenance_offer_enabled}
+            onChange={(e) => set("maintenance_offer_enabled", e.target.checked)}
+          />
+          Onderhoud/hosting als aparte, optionele dienst aanbieden
+        </label>
+        {v.maintenance_offer_enabled && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {input("maintenance_price_eur", "Prijs onderhoud/hosting (€)", { type: "number", step: "0.01" })}
+            <div>
+              <label htmlFor="maintenance_interval" className="label">
+                Per
+              </label>
+              <select
+                id="maintenance_interval"
+                className="input"
+                value={v.maintenance_interval}
+                onChange={(e) => set("maintenance_interval", e.target.value)}
+              >
+                <option value="month">maand</option>
+                <option value="year">jaar</option>
+              </select>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card space-y-4 p-6">
+        <h2 className="font-semibold">Afzender &amp; e-mail</h2>
+        <p className="text-sm text-slate-500">
+          Deze gegevens komen onder elke verkoopmail. Een herkenbare afzender met bedrijfsnaam, adres en KvK is
+          verplicht voor zakelijke e-mail.
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input("email_sender_name", "Naam afzender", { hint: "Bijv. Daniël" })}
+          {input("email_sender_address", "Afzenderadres", { type: "email", hint: "Op je eigen, geverifieerde domein." })}
+          {input("email_reply_to", "Reply-to adres", { type: "email" })}
+          {input("sender_company_name", "Jouw bedrijfsnaam")}
+          {input("sender_phone", "Jouw telefoonnummer", { type: "tel" })}
+          {input("sender_kvk_number", "Jouw KvK-nummer")}
+          {input("sender_address", "Jouw vestigingsadres")}
+          {input("daily_limit", "Max. e-mails per dag", { type: "number", hint: "Standaard 10. Rustig opbouwen beschermt je domeinreputatie." })}
+          {input("preview_base_url", "Basis-URL demo-websites", { hint: "Bijv. https://demo.jouwdomein.nl (Fase 3)." })}
+        </div>
+      </section>
+
+      {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      {saved && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Instellingen opgeslagen.</p>}
+      <button type="submit" className="btn-primary" disabled={busy}>
+        {busy ? "Opslaan…" : "Instellingen opslaan"}
+      </button>
+    </form>
+  );
+}

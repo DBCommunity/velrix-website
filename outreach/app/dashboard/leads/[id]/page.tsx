@@ -1,0 +1,204 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CompanyActions } from "@/components/CompanyActions";
+import { CompanyForm } from "@/components/CompanyForm";
+import { ScorePill, StatusBadge } from "@/components/StatusBadge";
+import { listActivity } from "@/database/repositories/activity";
+import { getCompanyDetail } from "@/database/repositories/companies";
+import { formatDateTime, formatEuro, hostOf } from "@/lib/format";
+import { WEBSITE_STATUS_LABELS } from "@/lib/statuses";
+
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+};
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const detail = await getCompanyDetail((await params).id);
+  return { title: detail?.company.business_name ?? "Lead" };
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-3 gap-2 py-1.5 text-sm">
+      <dt className="text-slate-500">{label}</dt>
+      <dd className="col-span-2 break-words text-slate-900">{children || <span className="text-slate-400">—</span>}</dd>
+    </div>
+  );
+}
+
+export default async function LeadDetailPage({ params, searchParams }: Props) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const detail = await getCompanyDetail(id);
+  if (!detail) notFound();
+  const { company, websites, outreach, sales } = detail;
+  const activity = await listActivity(id);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link href="/dashboard" className="text-sm text-slate-500 hover:text-slate-900">
+          ← Terug naar leads
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">{company.business_name}</h1>
+          <StatusBadge status={company.status} />
+          <ScorePill score={company.lead_score} />
+          {company.do_not_contact && (
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">Niet benaderen</span>
+          )}
+        </div>
+        <p className="text-sm capitalize text-slate-500">
+          {[company.category, company.city].filter(Boolean).join(" · ")} · <span className="normal-case">bron: {company.source}</span>
+        </p>
+      </div>
+
+      {sp.duplicate && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Dit bedrijf bestond al — er is geen dubbele lead aangemaakt.
+        </p>
+      )}
+      {company.status_reason && (
+        <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
+          <span className="font-medium">Statusreden:</span> {company.status_reason}
+        </p>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <section className="card p-5">
+            <h2 className="font-semibold">Overzicht</h2>
+            <dl className="mt-3 divide-y divide-slate-100">
+              <Row label="Adres">{[company.address, company.postal_code, company.city].filter(Boolean).join(", ")}</Row>
+              <Row label="Telefoon">{company.phone}</Row>
+              <Row label="E-mail">
+                {company.email && (
+                  <>
+                    {company.email}
+                    {company.email_source && (
+                      <a href={company.email_source} target="_blank" rel="noopener noreferrer nofollow" className="ml-2 text-xs text-indigo-600 hover:underline">
+                        bron: {hostOf(company.email_source)}
+                      </a>
+                    )}
+                  </>
+                )}
+              </Row>
+              <Row label="Website">
+                {WEBSITE_STATUS_LABELS[company.website_status]}
+                {company.existing_website && (
+                  <a href={company.existing_website} target="_blank" rel="noopener noreferrer nofollow" className="ml-2 text-indigo-600 hover:underline">
+                    {hostOf(company.existing_website)}
+                  </a>
+                )}
+              </Row>
+              <Row label="Websitekwaliteit">{company.website_quality_score !== null ? `${company.website_quality_score}/100` : null}</Row>
+              <Row label="Waarom geselecteerd">{company.selection_reason}</Row>
+              <Row label="Reviews">
+                {company.rating ? `${company.rating} ★ (${company.review_count ?? 0} reviews)` : null}
+              </Row>
+              <Row label="Google Maps">
+                {company.google_maps_url && (
+                  <a href={company.google_maps_url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
+                    Openen
+                  </a>
+                )}
+              </Row>
+              <Row label="Openingstijden">
+                {company.opening_hours && Object.keys(company.opening_hours).length > 0 && (
+                  <ul>
+                    {Object.entries(company.opening_hours).map(([d, h]) => (
+                      <li key={d}>
+                        <span className="capitalize">{d}</span>: {h}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Row>
+              <Row label="Goedgekeurd">{company.approved_at ? formatDateTime(company.approved_at) : null}</Row>
+              <Row label="Toegevoegd">{formatDateTime(company.created_at)}</Row>
+            </dl>
+          </section>
+
+          <section className="card p-5">
+            <h2 className="font-semibold">Websites</h2>
+            {websites.length ? (
+              <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                {websites.map((w) => (
+                  <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>
+                      {w.template ?? "website"} · {w.status} · {w.revision_count} revisie(s)
+                    </span>
+                    {w.preview_url && (
+                      <a href={w.preview_url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
+                        Preview
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">Nog geen website gegenereerd (Fase 3).</p>
+            )}
+          </section>
+
+          <section className="card p-5">
+            <h2 className="font-semibold">E-mails</h2>
+            {outreach.length ? (
+              <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                {outreach.map((o) => (
+                  <li key={o.id} className="py-2">
+                    <div className="font-medium">{o.subject}</div>
+                    <div className="text-xs text-slate-500">
+                      {o.kind} · {o.status} · {o.email} · verstuurd {formatDateTime(o.sent_at)}
+                      {o.opened ? " · geopend" : ""}
+                      {o.clicked ? " · geklikt" : ""}
+                      {o.replied ? " · gereageerd" : ""}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500">Nog geen e-mails (Fase 4).</p>
+            )}
+            {sales.length > 0 && (
+              <div className="mt-4 border-t border-slate-100 pt-3 text-sm">
+                <h3 className="font-medium">Verkopen</h3>
+                {sales.map((s) => (
+                  <div key={s.id} className={s.cancelled_at ? "text-slate-400 line-through" : ""}>
+                    {s.kind} · {formatEuro(s.amount_cents, s.currency)} · {formatDateTime(s.sold_at)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="card p-5">
+            <h2 className="font-semibold">Gegevens bewerken</h2>
+            <div className="mt-4">
+              <CompanyForm company={company} />
+            </div>
+          </section>
+        </div>
+
+        <aside className="space-y-6">
+          <section className="card p-5">
+            <CompanyActions company={company} />
+          </section>
+          <section className="card p-5">
+            <h2 className="font-semibold">Activiteit</h2>
+            <ol className="mt-3 space-y-3">
+              {activity.map((a) => (
+                <li key={a.id} className="text-sm">
+                  <div className="text-slate-800">{a.message}</div>
+                  <div className="text-xs text-slate-400">{formatDateTime(a.created_at)}</div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

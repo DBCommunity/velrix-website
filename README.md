@@ -26,3 +26,8 @@ npm run preview
 Routes:
 - `/` — marketingsite
 - `/demo` — interactieve VELRIX Reception-demo
+
+## Local Website Outreach (aparte app)
+
+In [`outreach/`](outreach/README.md) staat een losse Next.js-app voor het vinden en benaderen van lokale bedrijven
+zonder (goede) website. Deploy die als een apart Vercel-project met Root Directory `outreach`.
