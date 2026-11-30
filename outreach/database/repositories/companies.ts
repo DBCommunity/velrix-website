@@ -10,10 +10,44 @@ import {
 } from "@/lib/statuses";
 import type { CompanyInput, CompanyUpdate } from "@/lib/validation";
 import type { Company, CompanyListRow, Outreach, Sale, Website } from "../types";
+import { findDuplicate } from "@/lib/services/lead-finder/lead-deduplicator";
+import { normalizePhone } from "@/lib/services/lead-finder/lead-normalizer";
+import { dedupeDomain } from "@/lib/services/website-checker/website-checker.service";
+import { assertNotDemoData } from "@/lib/services/demo";
 import { logActivity } from "./activity";
 import { isOptedOut } from "./optOuts";
 
+/** Snelfilters uit het dashboard. */
+export const QUICK_FILTERS = {
+  no_website: "Geen website",
+  poor_website: "Slechte website",
+  score_80: "Lead score > 80",
+  score_60: "Lead score > 60",
+  NEEDS_REVIEW: "Needs review",
+  SAFE_TO_REVIEW: "Safe to review",
+  DO_NOT_CONTACT: "Do not contact",
+  no_email: "Geen e-mail",
+} as const;
+export type QuickFilter = keyof typeof QUICK_FILTERS;
+
+const QUICK_SQL: Record<QuickFilter, string> = {
+  no_website: `c.website_status = 'none'`,
+  poor_website: `c.website_status in ('broken','outdated','social_only')`,
+  score_80: `c.lead_score > 80`,
+  score_60: `c.lead_score > 60`,
+  NEEDS_REVIEW: `c.contact_classification = 'NEEDS_REVIEW'`,
+  SAFE_TO_REVIEW: `c.contact_classification = 'SAFE_TO_REVIEW'`,
+  DO_NOT_CONTACT: `c.contact_classification = 'DO_NOT_CONTACT'`,
+  no_email: `c.email is null`,
+};
+
+export function isQuickFilter(v: unknown): v is QuickFilter {
+  return typeof v === "string" && v in QUICK_SQL;
+}
+
 export interface ListFilters {
+  quick?: string;
+  runId?: string;
   status?: string;
   category?: string;
   search?: string;
@@ -34,6 +68,13 @@ export async function listCompanies(
     where.push(`c.status = $${params.length}`);
   } else if (!filters.includeSkipped) {
     where.push(`c.status <> 'SKIPPED'`);
+  }
+  if (filters.quick && isQuickFilter(filters.quick)) {
+    where.push(QUICK_SQL[filters.quick]);
+  }
+  if (filters.runId && /^[0-9a-f-]{36}$/i.test(filters.runId)) {
+    params.push(filters.runId);
+    where.push(`c.discovery_run_id = $${params.length}`);
   }
   if (filters.category) {
     params.push(filters.category);
@@ -136,12 +177,25 @@ export interface CreateResult {
  */
 export async function createCompany(input: CompanyInput): Promise<CreateResult> {
   return transaction(async (client) => {
+    assertNotDemoData(input);
     const key = dedupeKey(input.business_name, input.postal_code, input.city);
-    const existing = await client.query<Company>(
-      `select * from companies where dedupe_key = $1 or ($2::text is not null and google_place_id = $2) limit 1`,
-      [key, input.google_place_id ?? null],
+    const phoneNormalized = normalizePhone(input.phone);
+    const websiteDomain = dedupeDomain(input.existing_website);
+    const dup = await findDuplicate(
+      {
+        business_name: input.business_name,
+        postal_code: input.postal_code ?? null,
+        city: input.city ?? null,
+        google_place_id: input.google_place_id ?? undefined,
+        phone_normalized: phoneNormalized,
+        website_domain: websiteDomain,
+      },
+      client,
     );
-    if (existing.rows[0]) return { company: existing.rows[0], duplicate: true };
+    if (dup) {
+      const existing = await client.query<Company>(`select * from companies where id = $1`, [dup.companyId]);
+      return { company: existing.rows[0], duplicate: true };
+    }
 
     const slug = await uniqueSlug(client, slugify(`${input.business_name} ${input.city ?? ""}`));
     const optedOut = await isOptedOut(input.email);
@@ -151,8 +205,9 @@ export async function createCompany(input: CompanyInput): Promise<CreateResult> 
           slug, business_name, category, description, address, postal_code, city,
           phone, email, email_source, existing_website, website_status,
           google_maps_url, google_place_id, kvk_number, opening_hours, rating,
-          review_count, social_links, source, source_ref, notes, dedupe_key, do_not_contact
-        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+          review_count, social_links, source, source_ref, notes, dedupe_key, do_not_contact,
+          phone_normalized, website_domain, legal_form
+        ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)
         returning *`,
       [
         slug,
@@ -179,6 +234,9 @@ export async function createCompany(input: CompanyInput): Promise<CreateResult> 
         input.notes ?? null,
         key,
         optedOut,
+        phoneNormalized,
+        websiteDomain,
+        input.legal_form ?? "unknown",
       ],
     );
     const company = res.rows[0];
@@ -210,6 +268,7 @@ const UPDATABLE: (keyof CompanyUpdate)[] = [
   "opening_hours",
   "rating",
   "review_count",
+  "legal_form",
   "notes",
 ];
 
@@ -224,6 +283,10 @@ export async function updateCompany(id: string, input: CompanyUpdate): Promise<C
     let value = input[field] as unknown;
     if (field === "opening_hours" && value !== null) value = JSON.stringify(value);
     if (field === "category" && typeof value === "string") value = value.toLowerCase();
+    // Ongewijzigde velden overslaan (het formulier stuurt altijd alles mee).
+    const cur = (current as unknown as Record<string, unknown>)[field];
+    const curNorm = field === "opening_hours" && cur !== null ? JSON.stringify(cur) : cur;
+    if (String(curNorm ?? "") === String(value ?? "")) continue;
     params.push(value);
     sets.push(`${field} = $${params.length}`);
     changed.push(field);
@@ -249,6 +312,15 @@ export async function updateCompany(id: string, input: CompanyUpdate): Promise<C
     );
     sets.push(`dedupe_key = $${params.length}`);
   }
+  if (changed.includes("phone")) {
+    params.push(normalizePhone(input.phone));
+    sets.push(`phone_normalized = $${params.length}`);
+  }
+  if (changed.includes("existing_website")) {
+    params.push(dedupeDomain(input.existing_website));
+    sets.push(`website_domain = $${params.length}`);
+    sets.push(`website_check_status = 'not_checked'`);
+  }
   if (changed.includes("email") && nextEmail && (await isOptedOut(nextEmail))) {
     sets.push(`do_not_contact = true`);
   }
@@ -259,7 +331,7 @@ export async function updateCompany(id: string, input: CompanyUpdate): Promise<C
     `update companies set ${sets.join(", ")} where id = $${params.length} returning *`,
     params,
   );
-  await logActivity(id, "updated", `Gegevens bijgewerkt: ${changed.join(", ")}.`);
+  if (changed.length) await logActivity(id, "updated", `Gegevens bijgewerkt: ${changed.join(", ")}.`);
   return row!;
 }
 
@@ -396,4 +468,159 @@ export async function clearDoNotContact(id: string): Promise<Company> {
 export async function deleteCompany(id: string): Promise<boolean> {
   const rows = await query(`delete from companies where id = $1 returning id`, [id]);
   return rows.length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Fase 2 — opslaan van gevonden/gecontroleerde/gescoorde leads
+// ---------------------------------------------------------------------------
+
+export interface DiscoveredCompanyData {
+  business_name: string;
+  category: string | null;
+  address: string | null;
+  postal_code: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  phone: string | null;
+  phone_normalized: string | null;
+  email: string | null;
+  email_source: string | null;
+  existing_website: string | null;
+  website_domain: string | null;
+  website_status: string;
+  website_quality_score: number | null;
+  website_check: unknown;
+  website_check_status: string;
+  website_check_reason: string | null;
+  lead_score: number;
+  lead_score_reasons: unknown;
+  selection_reason: string | null;
+  contact_classification: string;
+  contact_classification_reasons: string[];
+  legal_form: string;
+  business_status: string | null;
+  distance_km: number | null;
+  google_place_id: string;
+  google_maps_url: string | null;
+  opening_hours: Record<string, string> | null;
+  rating: number | null;
+  review_count: number | null;
+  social_links: Record<string, string>;
+  extra: Record<string, unknown>;
+  source: string;
+  status: CompanyStatus;
+  status_reason: string | null;
+  do_not_contact: boolean;
+  discovery_run_id: string | null;
+  checked: boolean;
+}
+
+/** Voegt een gevonden bedrijf toe. Gooit een 23505-fout bij een (race-)duplicaat. */
+export async function insertDiscoveredCompany(d: DiscoveredCompanyData): Promise<Company> {
+  assertNotDemoData(d);
+  return transaction(async (client) => {
+    const slug = await uniqueSlug(client, slugify(`${d.business_name} ${d.city ?? ""}`));
+    const cols: [string, unknown][] = [
+      ["slug", slug],
+      ["business_name", d.business_name],
+      ["category", d.category],
+      ["address", d.address],
+      ["postal_code", d.postal_code],
+      ["city", d.city],
+      ["latitude", d.latitude],
+      ["longitude", d.longitude],
+      ["phone", d.phone],
+      ["phone_normalized", d.phone_normalized],
+      ["email", d.email],
+      ["email_source", d.email_source],
+      ["existing_website", d.existing_website],
+      ["website_domain", d.website_domain],
+      ["website_status", d.website_status],
+      ["website_quality_score", d.website_quality_score],
+      ["website_check", d.website_check === null ? null : JSON.stringify(d.website_check)],
+      ["website_check_status", d.website_check_status],
+      ["website_check_reason", d.website_check_reason],
+      ["lead_score", d.lead_score],
+      ["lead_score_reasons", JSON.stringify(d.lead_score_reasons)],
+      ["selection_reason", d.selection_reason],
+      ["contact_classification", d.contact_classification],
+      ["contact_classification_reasons", JSON.stringify(d.contact_classification_reasons)],
+      ["legal_form", d.legal_form],
+      ["business_status", d.business_status],
+      ["distance_km", d.distance_km],
+      ["google_place_id", d.google_place_id],
+      ["google_maps_url", d.google_maps_url],
+      ["opening_hours", d.opening_hours ? JSON.stringify(d.opening_hours) : null],
+      ["rating", d.rating],
+      ["review_count", d.review_count],
+      ["social_links", JSON.stringify(d.social_links)],
+      ["extra", JSON.stringify(d.extra)],
+      ["source", d.source],
+      ["status", d.status],
+      ["status_reason", d.status_reason],
+      ["do_not_contact", d.do_not_contact],
+      ["discovery_run_id", d.discovery_run_id],
+      ["dedupe_key", dedupeKey(d.business_name, d.postal_code, d.city)],
+    ];
+    const placeholders = cols.map((_, i) => `$${i + 1}`).join(",");
+    const res = await client.query<Company>(
+      `insert into companies (${cols.map(([c]) => c).join(",")}${d.checked ? ",last_checked_at" : ""})
+       values (${placeholders}${d.checked ? ",now()" : ""}) returning *`,
+      cols.map(([, v]) => v),
+    );
+    const company = res.rows[0];
+    await logActivity(
+      company.id,
+      "discovered",
+      `Gevonden via ${d.source === "demo" ? "DEMO-dataset" : "Google Places"}. ${d.selection_reason ?? ""}`.trim(),
+      { lead_score: d.lead_score, website_quality_score: d.website_quality_score, classification: d.contact_classification },
+      client,
+    );
+    return company;
+  });
+}
+
+export interface ScoringUpdate {
+  website_status?: string;
+  website_quality_score?: number | null;
+  website_check?: unknown;
+  website_check_status?: string;
+  website_check_reason?: string | null;
+  email?: string | null;
+  email_source?: string | null;
+  legal_form?: string;
+  social_links?: Record<string, string>;
+  lead_score: number;
+  lead_score_reasons: unknown;
+  contact_classification: string;
+  contact_classification_reasons: string[];
+  selection_reason?: string | null;
+  status?: CompanyStatus;
+  status_reason?: string | null;
+  checked?: boolean;
+}
+
+/** Slaat (her)berekende check/score/classificatie op. */
+export async function saveScoring(id: string, u: ScoringUpdate): Promise<Company> {
+  const sets: string[] = [];
+  const params: unknown[] = [id];
+  const jsonCols = new Set(["website_check", "lead_score_reasons", "contact_classification_reasons", "social_links"]);
+  for (const [k, v] of Object.entries(u)) {
+    if (k === "checked" || v === undefined) continue;
+    params.push(jsonCols.has(k) && v !== null ? JSON.stringify(v) : v);
+    sets.push(`${k} = $${params.length}`);
+  }
+  if (u.checked) sets.push("last_checked_at = now()");
+  const row = await queryOne<Company>(`update companies set ${sets.join(", ")} where id = $1 returning *`, params);
+  if (!row) throw new NotFoundError("Bedrijf");
+  return row;
+}
+
+export async function hasBeenContacted(id: string): Promise<boolean> {
+  const row = await queryOne<{ hit: boolean }>(
+    `select exists(select 1 from outreach where company_id = $1 and sent_at is not null) as hit`,
+    [id],
+  );
+  return row?.hit ?? false;
 }

@@ -6,6 +6,7 @@ import {
 } from "@/database/repositories/companies";
 import { NotFoundError, withErrors } from "@/lib/errors";
 import { readJson, type IdContext } from "@/lib/http";
+import { rescoreCompany } from "@/lib/services/lead-finder/lead-finder.service";
 import { companyUpdateSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,9 @@ export const GET = withErrors<IdContext>(async (_req, { params }) => {
 
 export const PATCH = withErrors<IdContext>(async (req, { params }) => {
   const input = companyUpdateSchema.parse(await readJson(req));
-  const company = await updateCompany((await params).id, input);
+  const { id } = await params;
+  await updateCompany(id, input);
+  const company = await rescoreCompany(id);
   return NextResponse.json({ company });
 });
 

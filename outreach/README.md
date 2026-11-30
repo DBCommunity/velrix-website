@@ -3,13 +3,13 @@
 Systeem om lokale bedrijven zonder (goede) website te vinden, er een demo-website voor te maken en ze één keer
 persoonlijk te mailen, met een dashboard dat alles bijhoudt.
 
-> **Status: Fase 1 klaar.** Projectopzet, database, dashboard, het bedrijfsmodel, de afmeldlijst en de instellingen
-> werken. Lead finder (Fase 2), websitegenerator (Fase 3) en e-mail (Fase 4) volgen.
+> **Status: Fase 2 klaar.** Naast het dashboard uit Fase 1 werken nu de lead finder (Google Places), de
+> website-checker, de lead scoring en de contact-classificatie. Websitegenerator (Fase 3) en e-mail (Fase 4) volgen.
 
 | Fase | Inhoud | Status |
 |---|---|---|
 | 1 | Projectopzet, database, dashboard, company model, opt-outs, settings, login | ✅ |
-| 2 | Lead finder, website-checker, lead scoring | ⏳ |
+| 2 | Lead finder, website-checker, lead scoring, compliance-classificatie | ✅ |
 | 3 | AI-websitegenerator, QA, preview-deployment | ⏳ |
 | 4 | E-mailgenerator, Resend, "Approve & Send" | ⏳ |
 | 5 | Tracking, analytics, sales pipeline | ⏳ |
@@ -29,17 +29,22 @@ outreach/
 ├── app/                   # Pagina's (dashboard, login) en API-routes (app/api/*)
 ├── components/            # UI-componenten (tabel, formulieren, statusbadges)
 ├── lib/                   # db, auth, validatie (zod), statussen, logging, foutafhandeling
+│   └── services/
+│       ├── lead-finder/       # google-places.service, lead-normalizer, lead-deduplicator,
+│       │                      # lead-scorer, cost, demo-data, lead-finder.service (orkestratie)
+│       ├── website-checker/   # safe-fetch (SSRF/timeout), website-checker.service, website-score, email-extractor
+│       ├── compliance/        # contact-classifier (SAFE_TO_REVIEW / NEEDS_REVIEW / DO_NOT_CONTACT / WEBSITE_ONLY)
+│       └── util/              # retry (exponential backoff), batch (concurrency)
 ├── database/
-│   ├── migrations/        # SQL-migraties (001_init.sql = volledig schema)
-│   ├── repositories/      # Alle databasequeries (companies, settings, optOuts, stats, activity)
+│   ├── migrations/        # 001_init.sql (Fase 1), 002_lead_finder.sql (Fase 2)
+│   ├── repositories/      # Alle databasequeries (companies, settings, optOuts, stats, activity, discovery)
 │   ├── migrate.ts         # npm run db:migrate
 │   └── seed.ts            # npm run db:seed (optionele demo-data op example.com)
-├── lead-finder/           # Fase 2
 ├── website-generator/     # Fase 3
 ├── templates/             # Fase 3
 ├── email/                 # Fase 4
 ├── analytics/             # Fase 5
-├── services/              # Orkestratie/workflow (vanaf Fase 2)
+├── services/              # Orkestratie generator/e-mail (vanaf Fase 3)
 ├── tests/                 # Vitest
 └── middleware.ts          # Beschermt dashboard + API met login
 ```
@@ -57,7 +62,8 @@ npm run db:seed                # optioneel: 5 demo-bedrijven om het dashboard te
 npm run dev                    # http://localhost:3000
 ```
 
-Demo-data weer verwijderen: `npm run db:seed -- --clear`.
+`db:seed` werkt alleen met `DEMO_MODE=true`. Alle demo-data (seed en demo-zoekacties) weer verwijderen:
+`npm run db:seed -- --clear`.
 
 ## 2. Environment variables
 
@@ -68,7 +74,8 @@ Demo-data weer verwijderen: `npm run db:seed -- --clear`.
 | `ADMIN_PASSWORD` | Fase 1 | Wachtwoord voor het dashboard (min. 8, liefst 12+ tekens) |
 | `SESSION_SECRET` | Fase 1 | Min. 32 tekens. Genereer met `openssl rand -hex 32` |
 | `APP_BASE_URL` | Fase 1 | Publieke URL van het dashboard |
-| `GOOGLE_PLACES_API_KEY` | Fase 2 | Bedrijven zoeken |
+| `GOOGLE_PLACES_API_KEY` | Fase 2 | Bedrijven zoeken (alleen server-side) |
+| `DEMO_MODE` | Fase 2 | `true` = nep-dataset voor lokaal ontwikkelen |
 | `ANTHROPIC_API_KEY` | Fase 3 | Websites genereren |
 | `VERCEL_TOKEN`, `VERCEL_TEAM_ID` | Fase 3 | Previews publiceren |
 | `RESEND_API_KEY` | Fase 4 | E-mail versturen |
@@ -157,11 +164,11 @@ nodig. Daarom geldt in dit systeem:
 - elke mail bevat je identiteit, je contactgegevens en een werkende afmeldlink (Fase 4)
 - maximaal één eerste mail per bedrijf, en een daglimiet
 - twijfel (bijv. eenmanszaak of persoonlijk adres zoals `jan@`) → status **NEEDS_REVIEW** in plaats van
-  automatisch mailen (Fase 2 markeert dit)
+  automatisch mailen (de classificatie `NEEDS_REVIEW` uit Fase 2)
 
-## 8. Lead search starten (Fase 2)
+## 8. Lead search starten
 
-Nu al mogelijk: leads handmatig toevoegen via **Lead toevoegen**. De automatische zoekfunctie komt in Fase 2.
+Dashboard → **Lead finder** (`/dashboard/leads/discover`). Zie **Fase 2 setup** hieronder.
 
 ## 9. Website generation starten (Fase 3)
 
@@ -185,3 +192,233 @@ npm run build
 
 De tests dekken onder andere: dedupe, slugs, validatie, statusregels, opt-outs (adres en domein), de
 één-mail-garantie, de berekening van verkoop en omzet, settings en sessie-ondertekening.
+
+---
+
+# FASE 2 SETUP: lead finder, website-checker en lead scoring
+
+Fase 2 doet alleen **FIND → CHECK → SCORE → STORE → DISPLAY**. Er worden geen websites gegenereerd en geen e-mails
+verstuurd.
+
+## Hoe het werkt
+
+1. **Zoeken:** voor elke categorie één Text Search in Google Places, rond de ingestelde locatie.
+   - Bedrijven verder weg dan de radius worden achteraf weggefilterd.
+   - Permanent gesloten bedrijven worden overgeslagen.
+2. **Normaliseren:**
+   - naam, adres, postcode, plaats en categorie
+   - telefoon, omgezet naar E.164 (bijv. `+31201234567`)
+   - website, zonder `utm_*`-parameters
+   - Place ID, Maps-URL, rating, aantal reviews en openingstijden
+3. **Ontdubbelen,** in deze volgorde:
+   1. Google Place ID (uniek in de database)
+   2. telefoonnummer
+   3. website-domein (niet voor gedeelde domeinen zoals facebook.com of wixsite.com)
+   4. naam + postcode/plaats
+
+   Bestaande leads worden overgeslagen vóórdat hun website bezocht wordt. Dat kost dus niets.
+4. **Website-check:** per bedrijf één bezoek aan de homepage. Alleen als daar geen e-mailadres staat, wordt ook de
+   contactpagina bezocht.
+   - Er is een timeout van 10 seconden, een maximale paginagrootte en een limiet van 5 redirects.
+   - Interne en privé-IP-adressen worden geblokkeerd (SSRF-bescherming).
+5. **Scoren en classificeren**, waarna alles in `companies` wordt opgeslagen.
+
+De verwerking loopt in batches van **10 bedrijven tegelijk**.
+- Het dashboard roept steeds de volgende batch aan, zodat je de voortgang live ziet.
+- Dit werkt ook op serverless hosting, en een onderbroken zoekactie kun je hervatten.
+- Een mislukt bedrijf krijgt nog één poging en wordt daarna als fout gelogd. De rest van de batch loopt gewoon door.
+- Fouten van de Google API (429/5xx) worden opnieuw geprobeerd met exponential backoff. Een `Retry-After` wordt
+  gerespecteerd.
+
+## Websitescore (0-100)
+
+Vaste punten per check, samen precies 100:
+
+| Check | Punten | | Check | Punten |
+|---|---|---|---|---|
+| HTTPS | 10 | | Openingstijden | 5 |
+| Mobiele viewport | 12 | | Diensten/prijzen | 5 |
+| Responsive CSS/framework | 6 | | Meerdere pagina's | 7 |
+| Title | 5 | | Laadsnelheid | 8 |
+| Meta description | 5 | | Moderne techniek | 8 |
+| H1 | 3 | | SEO-basis (lang, canonical/OG) | 4 |
+| Contactmogelijkheden | 10 | | Geen technische fouten | 4 |
+| Duidelijke CTA | 8 | | | |
+
+**Aftrekposten:**
+- copyright-jaar 4 of meer jaar oud: −10
+- gratis subdomein (wixsite e.d.): −5
+- placeholder- of geparkeerde pagina: maximaal 10 punten
+
+**Situaties:**
+- geen website → 0
+- alleen social media → 5
+- onbereikbaar of HTTP-fout → 0 (*broken*)
+
+**Banden:** 90-100 uitstekend · 75-89 goed · 50-74 matig · 25-49 slecht/verouderd · 0-24 geen of vrijwel geen website.
+
+Vanaf **70** geldt een site als professioneel. Zo'n bedrijf krijgt status `SKIPPED` met reden
+`Skipped - existing website` en wordt niet benaderd. Bij elke lead zie je per check wat er gevonden is.
+
+## Lead score (0-100)
+
+| Regel | Punten |
+|---|---|
+| Geen website | +40 |
+| Alleen social media / website werkt niet | +35 |
+| Website < 25 / 25-49 / 50-69 | +30 / +22 / +10 |
+| Publiek zakelijk e-mailadres (anders: +5) | +15 |
+| ≥ 100 / ≥ 25 / ≥ 5 reviews | +12 / +8 / +4 |
+| Beoordeling ≥ 4.0 | +5 |
+| Duidelijke commerciële dienstverlening (categorie) | +10 |
+| Lokaal (binnen de radius) | +5 |
+| Telefoonnummer beschikbaar | +10 |
+| Adres + openingstijden bekend | +5 |
+| Goede bestaande website | −50 |
+| (Tijdelijk) gesloten | −30 |
+| Geen contactinformatie | −15 |
+| Al eerder benaderd | −40 |
+| Opt-out | score = 0 |
+
+Bij elke lead worden alle redenen met hun punten opgeslagen (`lead_score_reasons`) en getoond.
+
+## Contact-classificatie (compliance)
+
+| Classificatie | Wanneer |
+|---|---|
+| `DO_NOT_CONTACT` | Adres of domein staat op de afmeldlijst |
+| `WEBSITE_ONLY` | Geen publiek zakelijk e-mailadres gevonden |
+| `NEEDS_REVIEW` | Persoonlijk adres (`jan@`, `naam.achternaam@`), consumentenprovider (gmail, ziggo…), **eenmanszaak**, **rechtsvorm onbekend**, of al eerder benaderd |
+| `SAFE_TO_REVIEW` | Algemeen adres (`info@`, `contact@`, `sales@`, `office@`…) van een bedrijf waarvan de rechtsvorm vaststaat (B.V., N.V., vof, stichting…) |
+
+`SAFE_TO_REVIEW` betekent níet dat er automatisch gemaild wordt. Verzenden vraagt in Fase 4 altijd jouw goedkeuring.
+
+De rechtsvorm wordt alleen herkend als die letterlijk in de bedrijfsnaam of op de website staat (bijv. "B.V.").
+Controleer het KvK-register en zet de rechtsvorm dan zelf bij de lead. De classificatie wordt meteen herberekend.
+
+E-mailadressen komen uitsluitend van de eigen website van het bedrijf. De pagina-URL wordt als bron opgeslagen.
+Google Places geeft zelf geen e-mailadressen. Bedrijven **zonder website** hebben dus bijna altijd `WEBSITE_ONLY`.
+Een publiek zakelijk adres van zo'n bedrijf (bijv. uit hun Google-profiel of KvK-uittreksel) kun je zelf toevoegen,
+mét bron.
+
+## 1. Google Cloud-project
+
+1. Ga naar <https://console.cloud.google.com/> en maak een nieuw project aan, bijv. `local-outreach`.
+2. Koppel een **billing account** (verplicht voor Places, ook binnen de gratis tegoeden).
+3. Zet meteen een **budget alert**: *Billing → Budgets & alerts*, bijv. €10 per maand met meldingen op 50/90/100%.
+
+## 2. Places API activeren
+
+*APIs & Services → Library* → zoek **"Places API (New)"** (`places.googleapis.com`) → **Enable**.
+
+Dat is de **enige** API die nodig is.
+- De oude "Places API" (legacy), de Geocoding API, de Maps JavaScript API en de Maps Embed API zijn niet nodig.
+- De locatie (bijv. "Weesp, Nederland") wordt ook via Places Text Search opgezocht. Dat gebeurt één keer; daarna
+  worden de coördinaten bewaard in settings.
+
+## 3. API-key maken en beveiligen
+
+*APIs & Services → Credentials → Create credentials → API key*, daarna **Edit API key**:
+
+- **API restrictions → Restrict key → alleen "Places API (New)"** aanvinken. Dit is de belangrijkste instelling.
+- **Application restrictions:**
+  - Draait de app op een server met een vast IP-adres: kies *IP addresses* en vul dat IP in.
+  - Op Vercel (wisselende IP's) kan dat niet. Laat het dan op *None* staan en vertrouw op de API-restrictie, de
+    quota en het budget. De key komt nooit in de browser.
+  - Kies **niet** *HTTP referrers*: dat werkt niet voor server-side aanroepen.
+- **Quota als harde rem:** *APIs & Services → Places API (New) → Quotas* en verlaag "Text Search requests per day",
+  bijv. naar 500. Ook bij een bug kun je dan nooit meer verbruiken.
+- Geef de key een herkenbare naam, bijv. `outreach-server`, en roteer hem als je denkt dat hij gelekt is.
+
+De key wordt alleen server-side gebruikt (`lib/services/lead-finder/google-places.service.ts`). Hij gaat mee in de
+header `X-Goog-Api-Key`, nooit in een URL. Hij heeft géén `NEXT_PUBLIC_`-prefix en komt dus nooit in de
+frontend-bundel.
+
+## 4. `.env.local` configureren
+
+```bash
+GOOGLE_PLACES_API_KEY=AIza...   # je key
+DEMO_MODE=false
+```
+
+Op Vercel: *Settings → Environment Variables*, alleen voor Production (en eventueel Preview).
+
+## 5. Database-migratie
+
+```bash
+npm run db:migrate
+```
+
+Dit voert `002_lead_finder.sql` uit:
+- **companies** krijgt er kolommen bij: `website_check_status`, `website_check_reason`, `lead_score_reasons`,
+  `contact_classification` (+ redenen), `legal_form`, `business_status`, `distance_km`, `website_domain`,
+  `phone_normalized`, `discovery_run_id` en `last_checked_at`, met indexen op e-mail, domein, telefoon, lead score,
+  status en classificatie. `google_place_id` was al uniek.
+- **settings** krijgt `max_leads_per_search`, `max_website_checks_per_run` en `places_cost_per_1000_usd`. De
+  standaardlocatie wordt **Weesp, Nederland**.
+- Er komen twee nieuwe tabellen bij: `discovery_runs` (zoekacties met tellingen) en `discovery_candidates`
+  (wachtrij per zoekactie).
+
+Bestaande data blijft behouden.
+
+## 6. Demo mode
+
+```bash
+DEMO_MODE=true npm run dev
+```
+
+- De lead finder gebruikt een nep-dataset van ~20 bedrijven rond Weesp. Daar zitten alle varianten in: geen site,
+  slechte site, kapotte site, timeout, geparkeerd, alleen social, goede site, gesloten, buiten de radius en een
+  duplicaat.
+- De demo-websites komen uit het geheugen; er wordt niets op internet opgevraagd.
+- Alles heet `[DEMO] …`, heeft `source = 'demo'`, en gebruikt `example.com`-adressen en fictieve 020 000-nummers.
+- Met `DEMO_MODE=false` weigert de code hard om demo-data te importeren, op drie plekken: de demo-client, de import
+  en de seed.
+- Opruimen: `npm run db:seed -- --clear`.
+
+## 7. Een echte zoekopdracht
+
+1. Zet `DEMO_MODE=false` en `GOOGLE_PLACES_API_KEY`, en start de app.
+2. Controleer onder **Instellingen** de locatie, radius, categorieën en kostenlimieten.
+3. **Lead finder** → kies een locatie, radius, categorie (begin met één!) en max resultaten → bekijk de
+   kostenschatting → **Zoek bedrijven**.
+4. Je ziet live: gevonden, nieuw, duplicates, geen website, slechte website, goede website, needs review en fouten.
+   Daarna verschijnt "Search completed".
+5. De resultaten zijn gesorteerd op lead score, met snelfilters: geen website, slechte website, score > 80 en > 60,
+   Needs review, Safe to review, Do not contact en geen e-mail.
+6. Open een lead voor de volledige analyse. Met **Website (opnieuw) controleren** doe je een nieuwe check.
+
+API (alleen met login):
+
+| Route | Doel |
+|---|---|
+| `POST /api/leads/discover` | Zoekactie starten `{ location, radius_km, category?, max_results }` |
+| `POST /api/leads/discover/:runId/step` | Volgende batch (10) verwerken |
+| `POST /api/leads/discover/:runId/cancel` | Stoppen |
+| `GET /api/leads/discover/status?runId=` | Voortgang + fouten |
+| `GET /api/leads/discover/estimate` | Kostenschatting |
+| `POST /api/leads/:id/check-website` | Eén website (opnieuw) controleren + herscoren |
+| `POST /api/leads/check-websites` | Batch `{ ids?, limit? }`, standaard alle nog niet gecontroleerde |
+
+## 8. Kostenbeheersing
+
+**In de app:**
+- `MAX_LEADS_PER_SEARCH` (standaard 100, max. 500): een hogere aanvraag wordt geweigerd.
+- `MAX_WEBSITE_CHECKS_PER_RUN` (standaard 100): de rest wordt gemarkeerd als "niet gecontroleerd" en kan later via
+  de batch-route gecontroleerd worden.
+- Er kan maar één zoekactie tegelijk lopen.
+- Bestaande leads worden overgeslagen vóór de website-check.
+- Website-checks kosten geen API-geld; alleen de Places-requests kosten geld.
+
+**Wat een zoekactie kost:** Google rekent per request, met max. 20 resultaten per request en max. 60 per zoekterm.
+- Alle categorieën (18) × 100 resultaten = **18 requests** (+1 voor de locatie bij de eerste keer).
+- Eén categorie × 60 resultaten = **3 requests**.
+- Het dashboard toont vóór het zoeken het verwachte aantal requests en de geschatte kosten.
+
+**Prijs:** de opgevraagde velden (website, telefoon, rating, openingstijden) vallen onder Google's SKU
+**Text Search Enterprise**. Die kost ca. **$35 per 1.000 requests**, met ca. **1.000 gratis requests per maand** voor
+die SKU. Controleer de actuele prijs op <https://developers.google.com/maps/billing-and-pricing/pricing> en pas
+*Instellingen → Prijs per 1.000 Places-requests* aan.
+
+Met de standaardinstellingen kost een volledige zoekactie dus ongeveer **$0,65**, en valt hij binnen het gratis
+tegoed zolang je onder ~50 zoekacties per maand blijft.

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Company } from "@/database/types";
+import { LEGAL_FORMS, LEGAL_FORM_LABELS } from "@/lib/services/compliance/contact-classifier";
 import { WEBSITE_STATUSES, WEBSITE_STATUS_LABELS } from "@/lib/statuses";
 import { api } from "./api";
 
@@ -43,6 +44,7 @@ export function CompanyForm({ company }: { company?: Company }) {
       v[f.name] = raw === null || raw === undefined ? "" : String(raw);
     }
     v.website_status = company?.website_status ?? "";
+    v.legal_form = company?.legal_form ?? "unknown";
     return v;
   });
   const [hours, setHours] = useState<Record<string, string>>(() => ({
@@ -134,7 +136,20 @@ export function CompanyForm({ company }: { company?: Company }) {
               </option>
             ))}
           </select>
-          <p className="hint">Vanaf Fase 2 bepaalt de website-checker dit automatisch.</p>
+          <p className="hint">Wordt automatisch bepaald door de website-checker.</p>
+        </div>
+        <div>
+          <label htmlFor="legal_form" className="label">
+            Rechtsvorm
+          </label>
+          <select id="legal_form" className="input" value={values.legal_form} onChange={(e) => set("legal_form", e.target.value)}>
+            {LEGAL_FORMS.map((f) => (
+              <option key={f} value={f}>
+                {LEGAL_FORM_LABELS[f]}
+              </option>
+            ))}
+          </select>
+          <p className="hint">Controleer in het KvK-register. Eenmanszaak/onbekend → altijd handmatige controle.</p>
         </div>
       </div>
 

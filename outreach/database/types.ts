@@ -1,4 +1,5 @@
 import type { CompanyStatus, WebsiteStatus } from "@/lib/statuses";
+import type { ContactClassification, LegalForm } from "@/lib/services/compliance/contact-classifier";
 
 export interface Company {
   id: string;
@@ -20,7 +21,18 @@ export interface Company {
   website_quality_score: number | null;
   website_check: unknown;
   lead_score: number | null;
-  score_breakdown: unknown;
+  lead_score_reasons: { points: number; reason: string }[] | null;
+  website_check_status: "not_checked" | "ok" | "unreachable" | "error" | "social" | "skipped";
+  website_check_reason: string | null;
+  website_domain: string | null;
+  phone_normalized: string | null;
+  contact_classification: ContactClassification;
+  contact_classification_reasons: string[];
+  legal_form: LegalForm;
+  business_status: string | null;
+  distance_km: string | null;
+  discovery_run_id: string | null;
+  last_checked_at: string | null;
   selection_reason: string | null;
   google_place_id: string | null;
   google_maps_url: string | null;
@@ -111,6 +123,10 @@ export interface Settings {
   daily_limit: number;
   preview_base_url: string;
   auto_send_enabled: boolean;
+  max_leads_per_search: number;
+  max_website_checks_per_run: number;
+  places_cost_per_1000_usd: string;
+  geocoded_location: string | null;
   updated_at: string;
 }
 

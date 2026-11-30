@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LEGAL_FORMS } from "./services/compliance/contact-classifier";
 import { COMPANY_STATUSES, WEBSITE_STATUSES } from "./statuses";
 
 const emptyToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
@@ -48,6 +49,7 @@ export const companyInputSchema = z
       z.coerce.number().int().min(0).nullable().optional(),
     ),
     social_links: z.record(z.string(), z.string().url()).optional(),
+    legal_form: z.enum(LEGAL_FORMS).optional(),
     source: z.string().trim().min(1).max(50).default("manual"),
     source_ref: optionalText(500),
     notes: optionalText(5000),
@@ -84,6 +86,7 @@ export const companyUpdateSchema = z.object({
   opening_hours: openingHoursSchema,
   rating: z.preprocess(emptyToNull, z.coerce.number().min(0).max(5).nullable().optional()),
   review_count: z.preprocess(emptyToNull, z.coerce.number().int().min(0).nullable().optional()),
+  legal_form: z.enum(LEGAL_FORMS).optional(),
   notes: optionalText(5000),
 });
 export type CompanyUpdate = z.infer<typeof companyUpdateSchema>;
@@ -95,8 +98,9 @@ export const statusChangeSchema = z.object({
 
 export const settingsSchema = z.object({
   location: z.string().trim().min(2, "Locatie is verplicht").max(200),
-  latitude: z.preprocess(emptyToNull, z.coerce.number().min(-90).max(90).nullable()),
-  longitude: z.preprocess(emptyToNull, z.coerce.number().min(-180).max(180).nullable()),
+  // Optioneel: wordt anders automatisch bepaald uit de locatie (Fase 2).
+  latitude: z.preprocess(emptyToNull, z.coerce.number().min(-90).max(90).nullable().optional()),
+  longitude: z.preprocess(emptyToNull, z.coerce.number().min(-180).max(180).nullable().optional()),
   search_radius_km: z.coerce.number().int().min(1).max(200),
   categories: z.array(z.string().trim().min(2).max(60)).min(1).max(60),
   price_cents: z.coerce.number().int().min(0).max(10_000_000),
@@ -115,7 +119,18 @@ export const settingsSchema = z.object({
   sender_address: z.string().trim().max(300),
   daily_limit: z.coerce.number().int().min(0).max(500),
   preview_base_url: z.union([z.literal(""), z.string().trim().url("Ongeldige URL")]),
+  max_leads_per_search: z.coerce.number().int().min(1).max(500),
+  max_website_checks_per_run: z.coerce.number().int().min(0).max(500),
+  places_cost_per_1000_usd: z.coerce.number().min(0).max(1000),
 });
+
+export const discoverSchema = z.object({
+  location: z.string().trim().min(2, "Locatie is verplicht").max(200),
+  radius_km: z.coerce.number().int().min(1).max(200),
+  category: z.preprocess(emptyToNull, z.string().trim().min(2).max(60).nullable().optional()),
+  max_results: z.coerce.number().int().min(1).max(500),
+});
+export type DiscoverInput = z.infer<typeof discoverSchema>;
 export type SettingsInput = z.infer<typeof settingsSchema>;
 
 export const optOutSchema = z

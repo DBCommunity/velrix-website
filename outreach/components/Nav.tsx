@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 const LINKS = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/dashboard/leads/discover", label: "Lead finder" },
   { href: "/dashboard/leads/new", label: "Lead toevoegen" },
   { href: "/dashboard/opt-outs", label: "Afmeldlijst" },
   { href: "/dashboard/settings", label: "Instellingen" },
@@ -30,7 +31,8 @@ export function Nav() {
           {LINKS.map((l) => {
             const active =
               l.href === "/dashboard"
-                ? pathname === "/dashboard" || (pathname.startsWith("/dashboard/leads/") && !pathname.endsWith("/new"))
+                ? pathname === "/dashboard" ||
+                  (pathname.startsWith("/dashboard/leads/") && !pathname.endsWith("/new") && !pathname.endsWith("/discover"))
                 : pathname.startsWith(l.href);
             return (
               <Link

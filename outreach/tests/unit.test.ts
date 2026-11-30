@@ -62,6 +62,7 @@ describe("validatie", () => {
       maintenance_interval: "month", email_sender_name: "", email_sender_address: "", email_reply_to: "",
       sender_company_name: "", sender_phone: "", sender_kvk_number: "", sender_address: "",
       daily_limit: "10", preview_base_url: "",
+      max_leads_per_search: 100, max_website_checks_per_run: 100, places_cost_per_1000_usd: "35",
     };
     expect(settingsSchema.parse(base).search_radius_km).toBe(30);
     expect(settingsSchema.safeParse({ ...base, daily_limit: -1 }).success).toBe(false);

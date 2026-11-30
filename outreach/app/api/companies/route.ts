@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createCompany, listCompanies } from "@/database/repositories/companies";
 import { withErrors } from "@/lib/errors";
 import { readJson } from "@/lib/http";
+import { rescoreCompany } from "@/lib/services/lead-finder/lead-finder.service";
 import { companyInputSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -25,5 +26,8 @@ export const GET = withErrors(async (req) => {
 export const POST = withErrors(async (req) => {
   const input = companyInputSchema.parse(await readJson(req));
   const { company, duplicate } = await createCompany(input);
-  return NextResponse.json({ company, duplicate }, { status: duplicate ? 200 : 201 });
+  if (duplicate) return NextResponse.json({ company, duplicate }, { status: 200 });
+  // Classificatie + lead score direct berekenen (website-check gebeurt apart/op verzoek).
+  const scored = await rescoreCompany(company.id);
+  return NextResponse.json({ company: scored, duplicate }, { status: 201 });
 });

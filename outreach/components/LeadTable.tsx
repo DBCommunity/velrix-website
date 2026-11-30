@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CompanyListRow } from "@/database/types";
 import { hostOf } from "@/lib/format";
 import { WEBSITE_STATUS_LABELS } from "@/lib/statuses";
+import { ClassificationBadge } from "./ClassificationBadge";
 import { ScorePill, StatusBadge } from "./StatusBadge";
 
 export function LeadTable({ rows }: { rows: CompanyListRow[] }) {
@@ -12,7 +13,11 @@ export function LeadTable({ rows }: { rows: CompanyListRow[] }) {
         <Link href="/dashboard/leads/new" className="font-medium text-indigo-600 hover:underline">
           Voeg handmatig een lead toe
         </Link>{" "}
-        (de automatische lead finder komt in Fase 2).
+        of gebruik de{" "}
+        <Link href="/dashboard/leads/discover" className="font-medium text-indigo-600 hover:underline">
+          lead finder
+        </Link>
+        .
       </div>
     );
   }
@@ -55,6 +60,9 @@ export function LeadTable({ rows }: { rows: CompanyListRow[] }) {
               </td>
               <td className="px-4 py-3">
                 <ScorePill score={c.lead_score} />
+                {c.website_quality_score !== null && (
+                  <div className="mt-1 text-[11px] text-slate-500">site {c.website_quality_score}/100</div>
+                )}
               </td>
               <td className="px-4 py-3">
                 {c.preview_url ? (
@@ -74,6 +82,9 @@ export function LeadTable({ rows }: { rows: CompanyListRow[] }) {
                   <span className="text-slate-400">geen</span>
                 )}
                 {c.outreach_status && <div className="text-slate-500">mail: {c.outreach_status}</div>}
+                <div className="mt-1">
+                  <ClassificationBadge value={c.contact_classification} title={c.contact_classification_reasons?.join(" ")} />
+                </div>
               </td>
               <td className="px-4 py-3">
                 <StatusBadge status={c.status} />

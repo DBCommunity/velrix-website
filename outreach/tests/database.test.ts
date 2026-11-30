@@ -178,6 +178,7 @@ describe("settings", () => {
       daily_limit: 15,
       preview_base_url: "https://demo.voorbeeld.nl/",
       maintenance_interval: "month",
+      places_cost_per_1000_usd: Number(s.places_cost_per_1000_usd),
     });
     expect(updated.price_cents).toBe(25000);
     expect(updated.preview_base_url).toBe("https://demo.voorbeeld.nl");

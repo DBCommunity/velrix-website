@@ -62,7 +62,11 @@ export async function addOptOut(raw: OptOutInput): Promise<OptOut> {
 
     // Alle bedrijven met dit adres/domein (of het gekoppelde bedrijf) blokkeren.
     const affected = await client.query<{ id: string }>(
-      `update companies set do_not_contact = true
+      `update companies set do_not_contact = true,
+              contact_classification = 'DO_NOT_CONTACT',
+              contact_classification_reasons = '["Staat op de afmeldlijst (opt-out)."]'::jsonb,
+              lead_score = 0,
+              lead_score_reasons = '[{"points":0,"reason":"Afgemeld (opt-out) — niet benaderen"}]'::jsonb
         where id = $1
            or ($2::text is not null and lower(email) = lower($2))
            or ($2::text is null and $3::text is not null and lower(split_part(email, '@', 2)) = lower($3))

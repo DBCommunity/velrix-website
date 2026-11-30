@@ -4,6 +4,7 @@ import { addOptOut } from "@/database/repositories/optOuts";
 import { AppError, withErrors } from "@/lib/errors";
 import { readJson, type IdContext } from "@/lib/http";
 import { z } from "zod";
+import { rescoreCompany } from "@/lib/services/lead-finder/lead-finder.service";
 
 const schema = z.object({
   action: z.enum(["opt_out", "allow"]),
@@ -19,7 +20,8 @@ export const POST = withErrors<IdContext>(async (req, { params }) => {
   const { id } = await params;
   const { action, reason } = schema.parse(await readJson(req));
   if (action === "allow") {
-    return NextResponse.json({ company: await clearDoNotContact(id) });
+    await clearDoNotContact(id);
+    return NextResponse.json({ company: await rescoreCompany(id) });
   }
   const company = await getCompanyOrThrow(id);
   if (!company.email) {

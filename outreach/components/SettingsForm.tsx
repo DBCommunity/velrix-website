@@ -9,8 +9,6 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   const router = useRouter();
   const [v, setV] = useState({
     location: settings.location,
-    latitude: settings.latitude?.toString() ?? "",
-    longitude: settings.longitude?.toString() ?? "",
     search_radius_km: String(settings.search_radius_km),
     categories: settings.categories.join(", "),
     price_eur: (settings.price_cents / 100).toString(),
@@ -27,6 +25,9 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     sender_address: settings.sender_address,
     daily_limit: String(settings.daily_limit),
     preview_base_url: settings.preview_base_url,
+    max_leads_per_search: String(settings.max_leads_per_search),
+    max_website_checks_per_run: String(settings.max_website_checks_per_run),
+    places_cost_per_1000_usd: String(settings.places_cost_per_1000_usd),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +46,6 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         method: "PUT",
         json: {
           location: v.location,
-          latitude: v.latitude,
-          longitude: v.longitude,
           search_radius_km: v.search_radius_km,
           categories: v.categories.split(",").map((c) => c.trim()).filter(Boolean),
           price_cents: euroToCents(v.price_eur),
@@ -62,6 +61,9 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           sender_address: v.sender_address,
           daily_limit: v.daily_limit,
           preview_base_url: v.preview_base_url,
+          max_leads_per_search: v.max_leads_per_search,
+          max_website_checks_per_run: v.max_website_checks_per_run,
+          places_cost_per_1000_usd: v.places_cost_per_1000_usd.replace(",", "."),
         },
       });
       setSaved(true);
@@ -97,9 +99,12 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         <div className="grid gap-4 sm:grid-cols-2">
           {input("location", "Locatie (plaats of adres)", { hint: "Middelpunt van de zoektocht naar bedrijven." })}
           {input("search_radius_km", "Zoekradius (km)", { type: "number" })}
-          {input("latitude", "Breedtegraad (optioneel)", { type: "number", step: "any", hint: "Wordt in Fase 2 automatisch bepaald uit de locatie." })}
-          {input("longitude", "Lengtegraad (optioneel)", { type: "number", step: "any" })}
         </div>
+        <p className="text-xs text-slate-500">
+          Coördinaten: {settings.latitude !== null && settings.longitude !== null
+            ? `${settings.latitude.toFixed(4)}, ${settings.longitude.toFixed(4)} (automatisch bepaald)`
+            : "worden bij de eerste zoekactie automatisch bepaald via Google Places"}
+        </p>
         <div>
           <label htmlFor="categories" className="label">
             Categorieën (komma-gescheiden)
@@ -110,6 +115,15 @@ export function SettingsForm({ settings }: { settings: Settings }) {
             value={v.categories}
             onChange={(e) => set("categories", e.target.value)}
           />
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-6">
+        <h2 className="font-semibold">Kostenbescherming (lead finder)</h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {input("max_leads_per_search", "MAX_LEADS_PER_SEARCH", { type: "number", hint: "Harde limiet per zoekactie (standaard 100)." })}
+          {input("max_website_checks_per_run", "MAX_WEBSITE_CHECKS_PER_RUN", { type: "number", hint: "Max. websites die per zoekactie bezocht worden." })}
+          {input("places_cost_per_1000_usd", "Prijs per 1.000 Places-requests ($)", { type: "number", step: "0.01", hint: "Alleen voor de kostenschatting. Controleer de actuele Google-prijs." })}
         </div>
       </section>
 

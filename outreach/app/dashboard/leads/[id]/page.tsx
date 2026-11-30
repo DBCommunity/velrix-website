@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CompanyActions } from "@/components/CompanyActions";
+import { ClassificationBadge } from "@/components/ClassificationBadge";
 import { CompanyForm } from "@/components/CompanyForm";
+import { LeadAnalysis } from "@/components/LeadAnalysis";
 import { ScorePill, StatusBadge } from "@/components/StatusBadge";
 import { listActivity } from "@/database/repositories/activity";
 import { getCompanyDetail } from "@/database/repositories/companies";
 import { formatDateTime, formatEuro, hostOf } from "@/lib/format";
 import { WEBSITE_STATUS_LABELS } from "@/lib/statuses";
+
+const DAY_ORDER = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -46,6 +50,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
           <h1 className="text-2xl font-semibold tracking-tight">{company.business_name}</h1>
           <StatusBadge status={company.status} />
           <ScorePill score={company.lead_score} />
+          <ClassificationBadge value={company.contact_classification} />
           {company.do_not_contact && (
             <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700">Niet benaderen</span>
           )}
@@ -95,6 +100,8 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
               </Row>
               <Row label="Websitekwaliteit">{company.website_quality_score !== null ? `${company.website_quality_score}/100` : null}</Row>
               <Row label="Waarom geselecteerd">{company.selection_reason}</Row>
+              <Row label="Afstand">{company.distance_km !== null ? `${Number(company.distance_km).toFixed(1)} km` : null}</Row>
+              <Row label="Bedrijfsstatus (Google)">{company.business_status}</Row>
               <Row label="Reviews">
                 {company.rating ? `${company.rating} ★ (${company.review_count ?? 0} reviews)` : null}
               </Row>
@@ -108,7 +115,9 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
               <Row label="Openingstijden">
                 {company.opening_hours && Object.keys(company.opening_hours).length > 0 && (
                   <ul>
-                    {Object.entries(company.opening_hours).map(([d, h]) => (
+                    {Object.entries(company.opening_hours)
+                      .sort(([a], [b]) => DAY_ORDER.indexOf(a) - DAY_ORDER.indexOf(b))
+                      .map(([d, h]) => (
                       <li key={d}>
                         <span className="capitalize">{d}</span>: {h}
                       </li>
@@ -120,6 +129,8 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
               <Row label="Toegevoegd">{formatDateTime(company.created_at)}</Row>
             </dl>
           </section>
+
+          <LeadAnalysis company={company} />
 
           <section className="card p-5">
             <h2 className="font-semibold">Websites</h2>

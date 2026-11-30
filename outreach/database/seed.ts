@@ -2,7 +2,8 @@
  * Optionele DEMO-data om het dashboard te bekijken zonder echte leads.
  * Alle records zijn duidelijk gemarkeerd ("[DEMO]", source = 'demo-seed') en
  * gebruiken uitsluitend het gereserveerde domein example.com, dat nooit
- * e-mail ontvangt. Verwijderen: npm run db:seed -- --clear
+ * e-mail ontvangt. Werkt ALLEEN met DEMO_MODE=true.
+ * Verwijderen: npm run db:seed -- --clear
  */
 import "dotenv/config";
 import { config } from "dotenv";
@@ -28,9 +29,14 @@ async function main() {
   });
   await client.connect();
   try {
-    const { rowCount } = await client.query(`delete from companies where source = 'demo-seed'`);
+    const { rowCount } = await client.query(`delete from companies where source in ('demo-seed','demo')`);
     console.log(`Oude demo-records verwijderd: ${rowCount}`);
     if (process.argv.includes("--clear")) return;
+    if (process.env.DEMO_MODE !== "true") {
+      console.error("Demo-data wordt alleen toegevoegd met DEMO_MODE=true (zie README).");
+      process.exitCode = 1;
+      return;
+    }
 
     for (const d of DEMO) {
       const slug = slugify(`${d.name} ${d.city}`);
@@ -40,6 +46,7 @@ async function main() {
             website_status, lead_score, status, rating, review_count, source, dedupe_key,
             selection_reason, status_reason)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'demo-seed',$13,$14,$15) returning id`,
+
         [
           slug, d.name, d.category, d.city, email, "https://example.com",
           "website" in d ? d.website : null, d.website_status, d.lead_score, d.status,
@@ -53,6 +60,11 @@ async function main() {
         [res.rows[0].id],
       );
     }
+    await client.query(
+      `update companies set contact_classification = 'NEEDS_REVIEW',
+              contact_classification_reasons = '["Demo-record — rechtsvorm onbekend."]'::jsonb
+        where source = 'demo-seed'`,
+    );
     console.log(`✓ ${DEMO.length} demo-bedrijven toegevoegd (allemaal op example.com — ontvangen nooit mail).`);
   } finally {
     await client.end();

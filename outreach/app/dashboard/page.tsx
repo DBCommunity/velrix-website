@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LeadFilters } from "@/components/LeadFilters";
 import { LeadTable } from "@/components/LeadTable";
+import { QuickFilterChips } from "@/components/QuickFilterChips";
 import { StatCard } from "@/components/StatCard";
 import { listCategories, listCompanies } from "@/database/repositories/companies";
 import { getSettings } from "@/database/repositories/settings";
@@ -22,6 +23,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
       category: str("category"),
       search: str("search"),
       sort: str("sort") as "score" | "newest" | "name" | undefined,
+      quick: str("filter"),
     }),
     listCategories(),
     getSettings(),
@@ -67,6 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
           </h2>
           <LeadFilters categories={categories} />
         </div>
+        <QuickFilterChips />
         <LeadTable rows={rows} />
       </section>
     </div>
