@@ -58,13 +58,13 @@ export function CompanyActions({ company }: { company: Company }) {
           >
             {company.approved_at ? "✓ Goedgekeurd" : busy === "approve" ? "Website wordt gemaakt…" : "Approve & maak website"}
           </button>
-          <button className="btn-secondary" disabled title="Beschikbaar vanaf Fase 4 (e-mail)">
-            Approve &amp; Send
-          </button>
+          <a className="btn-secondary" href="#email">
+            Naar e-mail (Approve &amp; Send)
+          </a>
         </div>
         <p className="hint">
-          Approve = lead goedkeuren; daarna maakt de AI direct een website die automatisch getest wordt. &quot;Approve
-          &amp; Send&quot; (e-mail) wordt actief in Fase 4.
+          Approve = lead goedkeuren; daarna maakt de AI direct een website die automatisch getest wordt. De e-mail
+          verstuur je pas na controle met &quot;Approve &amp; Send&quot;.
         </p>
       </div>
 

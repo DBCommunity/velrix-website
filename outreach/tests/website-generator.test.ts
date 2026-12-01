@@ -93,6 +93,16 @@ describe("renderer", () => {
     expect(html).not.toContain("mailto:");
   });
 
+  it("bekende openingstijden worden altijd getoond, ook als het branche-profiel ze niet standaard heeft", async () => {
+    const schilder = profileFor("schilder");
+    expect(schilder.sections).not.toContain("hours");
+    const html = renderSite(await goodContent(), { ...FACTS, category: "schilder" }, schilder, { previewBanner: null, canonicalUrl: null, noindex: false });
+    expect(html).toContain('id="hours"');
+    const c = await goodContent();
+    const { checks } = await runStaticQa({ html, content: c, facts: { ...FACTS, category: "schilder" }, previewUrl: "https://demo.test/x", production: true });
+    expect(checks.filter((x) => !x.passed).map((x) => x.id)).toEqual([]);
+  });
+
   it("verschillende branches → verschillende opbouw en stijl", async () => {
     const kapper = profileFor("kapper");
     const garage = profileFor("garage");
@@ -169,6 +179,12 @@ describe("kwaliteitscontrole", () => {
     expect(r.mobileOverflow).toBe(false);
     expect(r.desktopOverflow).toBe(false);
     expect(r.hiddenContent).toEqual([]);
+  }, 60_000);
+
+  it("lange e-mailadressen en namen veroorzaken geen horizontaal scrollen op mobiel", async () => {
+    const facts = { ...FACTS, businessName: "Kapsalon Vakmanschapsonderscheidingsuitreiking", email: "jan.voorbeeldmetheelveelletters@heel-lang-domein-voorbeeld-kapsalon.nl" };
+    const r = await playwrightBrowserQa(render(await goodContent(), facts));
+    expect(r.mobileOverflow).toBe(false);
   }, 60_000);
 
   it("browsercontrole keurt onzichtbare hoofdtekst af", async () => {

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 const LINKS = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/dashboard/leads/discover", label: "Lead finder" },
+  { href: "/dashboard/outreach", label: "E-mail" },
   { href: "/dashboard/leads/new", label: "Lead toevoegen" },
   { href: "/dashboard/opt-outs", label: "Afmeldlijst" },
   { href: "/dashboard/settings", label: "Instellingen" },

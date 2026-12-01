@@ -5,7 +5,11 @@ import { CompanyActions } from "@/components/CompanyActions";
 import { ClassificationBadge } from "@/components/ClassificationBadge";
 import { CompanyForm } from "@/components/CompanyForm";
 import { LeadAnalysis } from "@/components/LeadAnalysis";
+import { OutreachPanel } from "@/components/OutreachPanel";
 import { WebsitePanel, type WebsitePanelData } from "@/components/WebsitePanel";
+import { getSettings } from "@/database/repositories/settings";
+import { complianceFooter } from "@/lib/services/email/compose";
+import { getReadiness, unsubscribeUrl } from "@/lib/services/email/outreach.service";
 import { assertCanGenerate } from "@/lib/services/website-generator/website-generator.service";
 import { ScorePill, StatusBadge } from "@/components/StatusBadge";
 import { listActivity } from "@/database/repositories/activity";
@@ -67,6 +71,17 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
     blockedReason = (err as Error).message;
   }
   if (!blockedReason && company.status === "WEBSITE_GENERATING") blockedReason = "Er wordt al een website gemaakt.";
+
+  const [{ checks: readiness, outreach: activeOutreach }, settings] = await Promise.all([getReadiness(id), getSettings()]);
+  const footerPreview = complianceFooter(settings, unsubscribeUrl(activeOutreach?.unsubscribe_token ?? "<persoonlijke-afmeldlink>"));
+  const draftBlockedReason =
+    !activeWebsite || activeWebsite.status !== "published"
+      ? "Maak en publiceer eerst een website (die de kwaliteitscontrole doorstaat)."
+      : !company.email
+        ? "Geen publiek zakelijk e-mailadres gevonden — deze lead kun je alleen op een andere manier benaderen (bijv. bellen)."
+        : company.do_not_contact
+          ? "Dit bedrijf staat op de afmeldlijst."
+          : null;
 
   return (
     <div className="space-y-6">
@@ -167,36 +182,41 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
             blockedReason={blockedReason}
           />
 
-          <section className="card p-5">
-            <h2 className="font-semibold">E-mails</h2>
-            {outreach.length ? (
-              <ul className="mt-3 divide-y divide-slate-100 text-sm">
-                {outreach.map((o) => (
-                  <li key={o.id} className="py-2">
-                    <div className="font-medium">{o.subject}</div>
-                    <div className="text-xs text-slate-500">
-                      {o.kind} · {o.status} · {o.email} · verstuurd {formatDateTime(o.sent_at)}
-                      {o.opened ? " · geopend" : ""}
-                      {o.clicked ? " · geklikt" : ""}
-                      {o.replied ? " · gereageerd" : ""}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-slate-500">Nog geen e-mails (Fase 4).</p>
-            )}
-            {sales.length > 0 && (
-              <div className="mt-4 border-t border-slate-100 pt-3 text-sm">
-                <h3 className="font-medium">Verkopen</h3>
-                {sales.map((s) => (
-                  <div key={s.id} className={s.cancelled_at ? "text-slate-400 line-through" : ""}>
-                    {s.kind} · {formatEuro(s.amount_cents, s.currency)} · {formatDateTime(s.sold_at)}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <OutreachPanel
+            key={`${activeOutreach?.id ?? "none"}-${activeOutreach?.status ?? ""}-${activeOutreach?.subject ?? ""}`}
+            companyId={company.id}
+            outreach={
+              activeOutreach
+                ? {
+                    id: activeOutreach.id,
+                    status: activeOutreach.status,
+                    email: activeOutreach.email,
+                    subject: activeOutreach.subject,
+                    body: activeOutreach.body,
+                    sent_at: activeOutreach.sent_at,
+                    error: activeOutreach.error,
+                    provider: activeOutreach.provider,
+                    review_note: activeOutreach.review_note,
+                    unsubscribed_at: activeOutreach.unsubscribed_at,
+                  }
+                : null
+            }
+            checks={readiness}
+            footerPreview={footerPreview}
+            draftBlockedReason={draftBlockedReason}
+            history={outreach.map((o) => ({ id: o.id, subject: o.subject, status: o.status, sent_at: o.sent_at, superseded: o.superseded }))}
+          />
+
+          {sales.length > 0 && (
+            <section className="card p-5 text-sm">
+              <h2 className="font-semibold">Verkopen</h2>
+              {sales.map((s) => (
+                <div key={s.id} className={s.cancelled_at ? "text-slate-400 line-through" : ""}>
+                  {s.kind} · {formatEuro(s.amount_cents, s.currency)} · {formatDateTime(s.sold_at)}
+                </div>
+              ))}
+            </section>
+          )}
 
           <section className="card p-5">
             <h2 className="font-semibold">Gegevens bewerken</h2>

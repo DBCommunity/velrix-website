@@ -3,15 +3,16 @@
 Systeem om lokale bedrijven zonder (goede) website te vinden, er een demo-website voor te maken en ze één keer
 persoonlijk te mailen, met een dashboard dat alles bijhoudt.
 
-> **Status: Fase 3 klaar.** Dashboard (Fase 1), lead finder + website-checker + lead scoring (Fase 2) en de
-> AI-websitegenerator met automatische QA en publieke preview (Fase 3) werken. E-mail (Fase 4) volgt.
+> **Status: Fase 4 klaar.** Dashboard (Fase 1), lead finder en scoring (Fase 2), AI-websitegenerator met QA en
+> preview (Fase 3), en verkoopmail met "Approve & Send" via Resend (Fase 4) werken. Tracking en analytics (Fase 5)
+> volgen.
 
 | Fase | Inhoud | Status |
 |---|---|---|
 | 1 | Projectopzet, database, dashboard, company model, opt-outs, settings, login | ✅ |
 | 2 | Lead finder, website-checker, lead scoring, compliance-classificatie | ✅ |
 | 3 | AI-websitegenerator, QA, preview-deployment | ✅ |
-| 4 | E-mailgenerator, Resend, "Approve & Send" | ⏳ |
+| 4 | E-mailgenerator, Resend, "Approve & Send" | ✅ |
 | 5 | Tracking, analytics, sales pipeline | ⏳ |
 | 6 | Polish, security, tests, documentatie | ⏳ |
 
@@ -35,16 +36,17 @@ outreach/
 │       ├── website-checker/   # safe-fetch (SSRF/timeout), website-checker.service, website-score, email-extractor
 │       ├── website-generator/ # profiles, content-schema, content-generator (Claude/demo), render,
 │       │                      # qa, browser-qa, website-generator.service (orkestratie)
+│       ├── email/             # compose (verkoopmail), providers (Resend/demo), outreach.service
 │       ├── compliance/        # contact-classifier (SAFE_TO_REVIEW / NEEDS_REVIEW / DO_NOT_CONTACT / WEBSITE_ONLY)
 │       └── util/              # retry (exponential backoff), batch (concurrency)
 ├── database/
-│   ├── migrations/        # 001_init.sql, 002_lead_finder.sql, 003_website_generator.sql
+│   ├── migrations/        # 001_init … 004_email_outreach.sql
 │   ├── repositories/      # Alle databasequeries (companies, settings, optOuts, stats, activity, discovery)
 │   ├── migrate.ts         # npm run db:migrate
 │   └── seed.ts            # npm run db:seed (optionele demo-data op example.com)
 ├── website-generator/     # verwijzing naar lib/services/website-generator
 ├── templates/             # verwijzing naar profiles.ts / render.ts
-├── email/                 # Fase 4
+├── email/                 # verwijzing naar lib/services/email
 ├── analytics/             # Fase 5
 ├── services/              # Orkestratie generator/e-mail (vanaf Fase 3)
 ├── tests/                 # Vitest
@@ -81,7 +83,7 @@ npm run dev                    # http://localhost:3000
 | `ANTHROPIC_API_KEY` | Fase 3 | Websiteteksten laten schrijven door Claude |
 | `PREVIEW_BASE_URL` | Fase 3 | Optioneel eigen preview-domein, bijv. `https://demo.jouwdomein.nl` |
 | `QA_BROWSER` | Fase 3 | `false` = browsercontrole overslaan |
-| `RESEND_API_KEY` | Fase 4 | E-mail versturen |
+| `RESEND_API_KEY` | Fase 4 | E-mail versturen via Resend |
 
 Secrets staan nooit in de code. `.env.local` staat in `.gitignore`.
 
@@ -534,3 +536,112 @@ te testen. Echte teksten komen alleen van Claude.
 - **Browsercontrole:** Playwright draait waar een browser beschikbaar is (lokaal, een eigen server). Op Vercel is
   die er niet; daar wordt de browsercontrole overgeslagen en als waarschuwing gemeld. Alle overige checks blijven
   verplicht.
+
+---
+
+# FASE 4 SETUP: verkoopmail en Approve & Send
+
+## Hoe het werkt
+
+1. Bij een lead met een **gepubliceerde website** klik je op **E-mail opstellen**.
+2. Het systeem schrijft een persoonlijke mail, **zonder AI**. Daardoor is er geen kans op verzonnen claims en zijn
+   er geen kosten. Alles komt uit echte gegevens:
+   - **Onderwerp:** "Ik heb alvast een nieuwe website voor [BEDRIJFSNAAM] gemaakt".
+   - **Hoe je het bedrijf vond:** "op Google Maps" alleen als het echt via Google Places gevonden is.
+   - **De situatie**, uit de website-check van Fase 2:
+     - geen website
+     - alleen Instagram/Facebook
+     - website onbereikbaar
+     - of de concrete gemeten problemen, zoals "werkt niet goed op mobiel" en "geen duidelijke knop om contact op te
+       nemen".
+   - **De voorbeeldlink**, plus 2-3 onderdelen die echt in hún site zitten: de juiste CTA voor de branche, hun
+     Google-beoordeling en hun openingstijden.
+   - **"De volledige website kan voor €200 worden overgenomen."** Dat is de prijs uit Instellingen, met "eenmalig"
+     erbij. Hosting wordt eerlijk benoemd: óf als aparte, optionele dienst met prijs (Instellingen), óf met de
+     opmerking dat hosting nodig is.
+   - "Geen verplichting natuurlijk …", en jouw ondertekening (naam, bedrijf, e-mail, telefoon).
+   - Een paar varianten in de formulering, zodat niet elke mail identiek is.
+3. Je kunt **onderwerp en tekst bewerken**. Bij opslaan wordt gecontroleerd dat de voorbeeldlink er nog in staat en
+   dat er geen placeholders in zitten.
+4. **Elke mail krijgt automatisch een footer die je niet kunt verwijderen:** bedrijfsnaam, vestigingsadres,
+   KvK-nummer en een persoonlijke **afmeldlink**. Daarnaast krijgt hij de headers `List-Unsubscribe` en
+   `List-Unsubscribe-Post`, zodat Gmail en Outlook een afmeldknop tonen.
+5. Klik je op **Approve & Send**, dan wordt alles op de server opnieuw gecontroleerd:
+
+   | Controle | Blokkeert |
+   |---|---|
+   | Website gepubliceerd en door de QA | ✓ |
+   | Publiek zakelijk e-mailadres mét bron | ✓ |
+   | Niet op de afmeldlijst (adres of domein), ook als dat ná het opstellen gebeurde | ✓ |
+   | Classificatie `SAFE_TO_REVIEW`; `NEEDS_REVIEW` alleen met vinkje + notitie van wat je gecontroleerd hebt (wordt vastgelegd) | ✓ |
+   | Nog niet eerder benaderd | ✓ |
+   | Concept gericht aan het huidige e-mailadres | ✓ |
+   | Afzendergegevens compleet: naam, adres, bedrijfsnaam, KvK, vestigingsadres | ✓ |
+   | Dagelijkse limiet (standaard 10, onder Instellingen) | ✓ |
+   | Geen demo-data of testdomein (buiten DEMO_MODE) | ✓ |
+
+6. **Versturen** gaat via Resend, met een idempotency key per mail.
+   - Dubbel klikken, twee tabbladen of een time-out leveren nooit twee mails op (getest met gelijktijdige klikken).
+     Daarnaast staat de database maximaal één actieve eerste mail per bedrijf toe.
+   - **Tijdelijke fout** (rate limit, storing): de mail blijft in de wachtrij en je kunt het later opnieuw proberen.
+   - **Definitieve fout** (ongeldig adres, domein niet geverifieerd): de mail wordt gemarkeerd als mislukt en de
+     lead krijgt `NEEDS_REVIEW`.
+7. **Na verzending:** de lead krijgt status `EMAIL_SENT`. In de wachtrij (**E-mail** in het menu) zie je alle
+   concepten en verzonden mails, en "Vandaag verstuurd: x / limiet".
+8. **Opnieuw mailen** kan alleen met **Opnieuw activeren**. Daarvoor is een reden verplicht en die wordt
+   vastgelegd. Voor bedrijven op de afmeldlijst kan het nooit.
+9. **Afmelden:** de link in de mail opent `/u/<token>`, een publieke pagina met een bevestigingsknop. Zo kunnen
+   linkscanners van mailservers niemand per ongeluk afmelden. Mailprogramma's met de afmeldknop melden direct af.
+   Het adres komt op de afmeldlijst, de lead wordt `DO_NOT_CONTACT` (score 0) en heractiveren kan niet meer.
+
+`DEMO_MODE=true` verstuurt **nooit** echt; het systeem logt alleen. Het dashboard toont dan "DEMO (niet echt
+verstuurd)".
+
+## 1. Resend-account en eigen domein
+
+1. Maak een account op <https://resend.com>.
+2. *Domains → Add Domain*: gebruik bij voorkeur een **subdomein**, bijv. `mail.jouwdomein.nl`, zodat de reputatie
+   van je hoofddomein beschermd blijft. Kies als regio **EU (Ireland)**.
+3. Zet bij je DNS-provider precies de records die Resend toont:
+   - **SPF**: TXT-record (en MX) op het verzend-subdomein, `v=spf1 include:amazonses.com ~all`
+   - **DKIM**: TXT-record `resend._domainkey…` met de publieke sleutel
+   - **DMARC** (zelf toevoegen): TXT op `_dmarc.jouwdomein.nl`. Begin met
+     `v=DMARC1; p=none; rua=mailto:dmarc@jouwdomein.nl`. Ga na een paar weken zonder problemen naar
+     `p=quarantine`.
+4. Wacht tot Resend het domein als **Verified** toont.
+5. *API Keys → Create*, met permissie **Sending access** en alleen voor dit domein. Zet de key als `RESEND_API_KEY`
+   in `.env.local` en op Vercel.
+
+## 2. Instellingen invullen
+
+Vul onder **Instellingen → Afzender & e-mail** in:
+- naam afzender
+- afzenderadres op het geverifieerde domein, bijv. `daniel@mail.jouwdomein.nl`
+- reply-to, het adres waar antwoorden binnenkomen
+- bedrijfsnaam, telefoon, **KvK-nummer** en **vestigingsadres**
+
+Zonder deze gegevens wordt er niets verstuurd. In Nederland zijn identificatie en KvK-nummer verplicht op zakelijke
+communicatie.
+
+## 3. Migratie
+
+```bash
+npm run db:migrate   # 004_email_outreach.sql
+```
+
+Dit voegt aan `outreach` toe: `html`, `from_address`, `attempts`, `sending_started_at`, `review_confirmed_at`,
+`review_note` en `unsubscribed_at`. Ook een gebouncede mail telt nu mee voor de regel "maximaal één eerste mail".
+
+## 4. Rustig opbouwen (deliverability)
+
+- Begin met de standaardlimiet van **10 per dag**, en verhoog pas na een paar weken zonder klachten of bounces.
+- Antwoord snel op reacties en verwerk afmeldingen direct. Afmeldingen via de link gaan automatisch.
+- Controleer per mail of de situatie klopt. Je ziet de exacte tekst vóór verzending.
+
+## Juridisch (samenvatting, geen juridisch advies)
+
+Ongevraagde commerciële e-mail aan **rechtspersonen** via een algemeen zakelijk adres is in Nederland onder
+voorwaarden toegestaan: herkenbare afzender, identificatie en een werkende afmeldmogelijkheid. Voor **eenmanszaken
+en natuurlijke personen** is in principe vooraf toestemming nodig (art. 11.7 Telecommunicatiewet). Daarom komt een
+lead alleen zonder extra stap door de controle bij een algemeen adres van een vastgestelde rechtspersoon. In alle
+andere gevallen (`NEEDS_REVIEW`) moet jij expliciet bevestigen wat je gecontroleerd hebt.

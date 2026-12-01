@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 
 /** Paden die zonder login bereikbaar moeten zijn. */
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/health", "/demo"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/health", "/demo", "/u", "/api/unsubscribe"];
 
 /** Host van een eigen preview-domein (bijv. demo.jouwdomein.nl), uit PREVIEW_BASE_URL. */
 function previewHost(): string | null {

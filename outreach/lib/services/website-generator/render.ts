@@ -94,7 +94,13 @@ const NAV_LABELS: Record<SectionId, string> = {
 
 /** Secties die daadwerkelijk getoond worden (secties zonder echte data vallen weg). */
 export function visibleSections(profile: IndustryProfile, f: SiteFacts): SectionId[] {
-  return profile.sections.filter((s) => {
+  // Bekende openingstijden altijd tonen, ook als het branche-profiel ze standaard niet heeft.
+  const sections = [...profile.sections];
+  if (f.openingHours.length && !sections.includes("hours")) {
+    const at = sections.indexOf("location");
+    sections.splice(at === -1 ? sections.length : at, 0, "hours");
+  }
+  return sections.filter((s) => {
     if (s === "reviews") return f.rating !== null && (f.reviewCount ?? 0) >= 3;
     if (s === "hours") return f.openingHours.length > 0;
     if (s === "location") return Boolean(f.address || f.city);
@@ -109,7 +115,7 @@ function css(c: SiteContent, profile: IndustryProfile): string {
 :root{--bg:${p.bg};--surface:${p.surface};--text:${p.text};--muted:${p.muted};--primary:${p.primary};--on-primary:${p.primaryText};--accent:${p.accent};--hero-bg:${p.heroBg};--hero-text:${p.heroText};--radius:14px;--max:1120px}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{font-family:${f.body};background:var(--bg);color:var(--text);line-height:1.6;font-size:17px}
+body{font-family:${f.body};background:var(--bg);color:var(--text);line-height:1.6;font-size:17px;overflow-wrap:anywhere}
 h1,h2,h3{font-family:${f.heading};font-weight:${f.headingWeight};line-height:1.15;letter-spacing:-.01em}
 a{color:inherit}
 img,svg{display:block}
@@ -171,7 +177,10 @@ section.alt .card{background:var(--bg)}
 .contact-grid{display:grid;gap:20px;margin-top:32px}
 .contact-item{display:flex;gap:14px;align-items:flex-start}
 .contact-item .ic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--primary);color:var(--on-primary);display:grid;place-items:center}
-.contact-item a{font-weight:600;text-decoration:none}
+.contact-item a{font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.contact-grid>*,.contact-item>div{min-width:0}
+h1,h2,h3,p,td,th,.brand{overflow-wrap:anywhere;hyphens:auto}
+.hero .wrap>*,.grid>*,header.top .wrap>*{min-width:0}
 .closing{background:var(--hero-bg);color:var(--hero-text);border-radius:24px;padding:48px 28px;text-align:center}
 .closing p{opacity:.88;max-width:36em;margin:10px auto 26px}
 footer{padding:40px 0 110px;color:var(--muted);font-size:14.5px}
