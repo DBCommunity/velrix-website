@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Settings } from "@/database/types";
 import { api } from "./api";
 
-export function SettingsForm({ settings }: { settings: Settings }) {
+export function SettingsForm({ settings, previewBase }: { settings: Settings; previewBase: string }) {
   const router = useRouter();
   const [v, setV] = useState({
     location: settings.location,
@@ -28,6 +28,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
     max_leads_per_search: String(settings.max_leads_per_search),
     max_website_checks_per_run: String(settings.max_website_checks_per_run),
     places_cost_per_1000_usd: String(settings.places_cost_per_1000_usd),
+    ai_model: settings.ai_model,
+    max_generations_per_day: String(settings.max_generations_per_day),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +66,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           max_leads_per_search: v.max_leads_per_search,
           max_website_checks_per_run: v.max_website_checks_per_run,
           places_cost_per_1000_usd: v.places_cost_per_1000_usd.replace(",", "."),
+          ai_model: v.ai_model,
+          max_generations_per_day: v.max_generations_per_day,
         },
       });
       setSaved(true);
@@ -128,6 +132,14 @@ export function SettingsForm({ settings }: { settings: Settings }) {
       </section>
 
       <section className="card space-y-4 p-6">
+        <h2 className="font-semibold">Websitegenerator (AI)</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {input("ai_model", "Claude-model", { hint: "Standaard claude-opus-5-5." })}
+          {input("max_generations_per_day", "Max. AI-generaties per dag", { type: "number", hint: "Elke poging telt, ook reparaties. Kostenbescherming." })}
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-6">
         <h2 className="font-semibold">Prijs</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {input("price_eur", "Verkoopprijs website (€, eenmalig)", { type: "number", step: "0.01" })}
@@ -176,7 +188,11 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           {input("sender_kvk_number", "Jouw KvK-nummer")}
           {input("sender_address", "Jouw vestigingsadres")}
           {input("daily_limit", "Max. e-mails per dag", { type: "number", hint: "Standaard 10. Rustig opbouwen beschermt je domeinreputatie." })}
-          {input("preview_base_url", "Basis-URL demo-websites", { hint: "Bijv. https://demo.jouwdomein.nl (Fase 3)." })}
+          <div>
+            <span className="label">Preview-URL&apos;s</span>
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{previewBase}/&lt;bedrijf&gt;</p>
+            <p className="hint">Eigen (sub)domein instellen via de env-variabele PREVIEW_BASE_URL (zie README).</p>
+          </div>
         </div>
       </section>
 

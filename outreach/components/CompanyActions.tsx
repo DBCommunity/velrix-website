@@ -41,7 +41,13 @@ export function CompanyActions({ company }: { company: Company }) {
           <button
             className="btn-primary"
             disabled={!canApprove || busy !== null}
-            onClick={() => run("approve", () => api(`/api/companies/${company.id}/approve`, { method: "POST" }))}
+            onClick={() =>
+              run("approve", async () => {
+                await api(`/api/companies/${company.id}/approve`, { method: "POST" });
+                // Direct daarna de website laten maken (de workflow: Approve → AI maakt website).
+                await api("/api/websites/generate", { method: "POST", json: { companyId: company.id } });
+              })
+            }
             title={
               company.approved_at
                 ? "Al goedgekeurd"
@@ -50,15 +56,15 @@ export function CompanyActions({ company }: { company: Company }) {
                   : "Goedkeuren voor websitegeneratie"
             }
           >
-            {company.approved_at ? "✓ Goedgekeurd" : busy === "approve" ? "Bezig…" : "Approve"}
+            {company.approved_at ? "✓ Goedgekeurd" : busy === "approve" ? "Website wordt gemaakt…" : "Approve & maak website"}
           </button>
           <button className="btn-secondary" disabled title="Beschikbaar vanaf Fase 4 (e-mail)">
             Approve &amp; Send
           </button>
         </div>
         <p className="hint">
-          Approve = lead goedkeuren voor een demo-website (generator volgt in Fase 3). &quot;Approve &amp; Send&quot; wordt
-          actief in Fase 4.
+          Approve = lead goedkeuren; daarna maakt de AI direct een website die automatisch getest wordt. &quot;Approve
+          &amp; Send&quot; (e-mail) wordt actief in Fase 4.
         </p>
       </div>
 

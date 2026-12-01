@@ -5,6 +5,8 @@ import { CompanyActions } from "@/components/CompanyActions";
 import { ClassificationBadge } from "@/components/ClassificationBadge";
 import { CompanyForm } from "@/components/CompanyForm";
 import { LeadAnalysis } from "@/components/LeadAnalysis";
+import { WebsitePanel, type WebsitePanelData } from "@/components/WebsitePanel";
+import { assertCanGenerate } from "@/lib/services/website-generator/website-generator.service";
 import { ScorePill, StatusBadge } from "@/components/StatusBadge";
 import { listActivity } from "@/database/repositories/activity";
 import { getCompanyDetail } from "@/database/repositories/companies";
@@ -39,6 +41,32 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
   if (!detail) notFound();
   const { company, websites, outreach, sales } = detail;
   const activity = await listActivity(id);
+  const active = websites.find((w) => w.status !== "archived") as (typeof websites)[number] & Partial<WebsitePanelData> | undefined;
+  const activeWebsite: WebsitePanelData | null = active
+    ? {
+        id: active.id,
+        status: active.status,
+        preview_url: active.preview_url,
+        template: active.template,
+        revision_count: active.revision_count,
+        repair_attempts: active.repair_attempts,
+        model: active.model ?? null,
+        input_tokens: active.input_tokens ?? 0,
+        output_tokens: active.output_tokens ?? 0,
+        generation_ms: active.generation_ms ?? null,
+        error: active.error,
+        qa_passed: active.qa_passed ?? null,
+        published_at: active.published_at,
+        qa_report: (active.qa_report as WebsitePanelData["qa_report"]) ?? null,
+      }
+    : null;
+  let blockedReason: string | null = null;
+  try {
+    await assertCanGenerate(company);
+  } catch (err) {
+    blockedReason = (err as Error).message;
+  }
+  if (!blockedReason && company.status === "WEBSITE_GENERATING") blockedReason = "Er wordt al een website gemaakt.";
 
   return (
     <div className="space-y-6">
@@ -132,27 +160,12 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
 
           <LeadAnalysis company={company} />
 
-          <section className="card p-5">
-            <h2 className="font-semibold">Websites</h2>
-            {websites.length ? (
-              <ul className="mt-3 divide-y divide-slate-100 text-sm">
-                {websites.map((w) => (
-                  <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <span>
-                      {w.template ?? "website"} · {w.status} · {w.revision_count} revisie(s)
-                    </span>
-                    {w.preview_url && (
-                      <a href={w.preview_url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">
-                        Preview
-                      </a>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-sm text-slate-500">Nog geen website gegenereerd (Fase 3).</p>
-            )}
-          </section>
+          <WebsitePanel
+            companyId={company.id}
+            website={activeWebsite}
+            canGenerate={!blockedReason}
+            blockedReason={blockedReason}
+          />
 
           <section className="card p-5">
             <h2 className="font-semibold">E-mails</h2>
@@ -195,7 +208,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
 
         <aside className="space-y-6">
           <section className="card p-5">
-            <CompanyActions company={company} />
+            <CompanyActions key={`${company.status}-${company.approved_at}-${company.do_not_contact}`} company={company} />
           </section>
           <section className="card p-5">
             <h2 className="font-semibold">Activiteit</h2>

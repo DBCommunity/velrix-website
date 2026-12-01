@@ -2,10 +2,29 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
 
 /** Paden die zonder login bereikbaar moeten zijn. */
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/health"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/health", "/demo"];
+
+/** Host van een eigen preview-domein (bijv. demo.jouwdomein.nl), uit PREVIEW_BASE_URL. */
+function previewHost(): string | null {
+  try {
+    return process.env.PREVIEW_BASE_URL ? new URL(process.env.PREVIEW_BASE_URL).host : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Op het preview-domein is alleen /<slug> bereikbaar (geen dashboard of API).
+  const host = previewHost();
+  if (host && req.headers.get("host") === host) {
+    const slug = pathname.replace(/^\/+|\/+$/g, "");
+    const url = req.nextUrl.clone();
+    url.pathname = /^[a-z0-9-]{3,90}$/.test(slug) ? `/demo/${slug}` : "/demo/-";
+    return NextResponse.rewrite(url);
+  }
+
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return NextResponse.next();
   }

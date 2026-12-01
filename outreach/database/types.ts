@@ -127,6 +127,8 @@ export interface Settings {
   max_website_checks_per_run: number;
   places_cost_per_1000_usd: string;
   geocoded_location: string | null;
+  ai_model: string;
+  max_generations_per_day: number;
   updated_at: string;
 }
 

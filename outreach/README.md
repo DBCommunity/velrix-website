@@ -3,14 +3,14 @@
 Systeem om lokale bedrijven zonder (goede) website te vinden, er een demo-website voor te maken en ze één keer
 persoonlijk te mailen, met een dashboard dat alles bijhoudt.
 
-> **Status: Fase 2 klaar.** Naast het dashboard uit Fase 1 werken nu de lead finder (Google Places), de
-> website-checker, de lead scoring en de contact-classificatie. Websitegenerator (Fase 3) en e-mail (Fase 4) volgen.
+> **Status: Fase 3 klaar.** Dashboard (Fase 1), lead finder + website-checker + lead scoring (Fase 2) en de
+> AI-websitegenerator met automatische QA en publieke preview (Fase 3) werken. E-mail (Fase 4) volgt.
 
 | Fase | Inhoud | Status |
 |---|---|---|
 | 1 | Projectopzet, database, dashboard, company model, opt-outs, settings, login | ✅ |
 | 2 | Lead finder, website-checker, lead scoring, compliance-classificatie | ✅ |
-| 3 | AI-websitegenerator, QA, preview-deployment | ⏳ |
+| 3 | AI-websitegenerator, QA, preview-deployment | ✅ |
 | 4 | E-mailgenerator, Resend, "Approve & Send" | ⏳ |
 | 5 | Tracking, analytics, sales pipeline | ⏳ |
 | 6 | Polish, security, tests, documentatie | ⏳ |
@@ -33,15 +33,17 @@ outreach/
 │       ├── lead-finder/       # google-places.service, lead-normalizer, lead-deduplicator,
 │       │                      # lead-scorer, cost, demo-data, lead-finder.service (orkestratie)
 │       ├── website-checker/   # safe-fetch (SSRF/timeout), website-checker.service, website-score, email-extractor
+│       ├── website-generator/ # profiles, content-schema, content-generator (Claude/demo), render,
+│       │                      # qa, browser-qa, website-generator.service (orkestratie)
 │       ├── compliance/        # contact-classifier (SAFE_TO_REVIEW / NEEDS_REVIEW / DO_NOT_CONTACT / WEBSITE_ONLY)
 │       └── util/              # retry (exponential backoff), batch (concurrency)
 ├── database/
-│   ├── migrations/        # 001_init.sql (Fase 1), 002_lead_finder.sql (Fase 2)
+│   ├── migrations/        # 001_init.sql, 002_lead_finder.sql, 003_website_generator.sql
 │   ├── repositories/      # Alle databasequeries (companies, settings, optOuts, stats, activity, discovery)
 │   ├── migrate.ts         # npm run db:migrate
 │   └── seed.ts            # npm run db:seed (optionele demo-data op example.com)
-├── website-generator/     # Fase 3
-├── templates/             # Fase 3
+├── website-generator/     # verwijzing naar lib/services/website-generator
+├── templates/             # verwijzing naar profiles.ts / render.ts
 ├── email/                 # Fase 4
 ├── analytics/             # Fase 5
 ├── services/              # Orkestratie generator/e-mail (vanaf Fase 3)
@@ -76,8 +78,9 @@ npm run dev                    # http://localhost:3000
 | `APP_BASE_URL` | Fase 1 | Publieke URL van het dashboard |
 | `GOOGLE_PLACES_API_KEY` | Fase 2 | Bedrijven zoeken (alleen server-side) |
 | `DEMO_MODE` | Fase 2 | `true` = nep-dataset voor lokaal ontwikkelen |
-| `ANTHROPIC_API_KEY` | Fase 3 | Websites genereren |
-| `VERCEL_TOKEN`, `VERCEL_TEAM_ID` | Fase 3 | Previews publiceren |
+| `ANTHROPIC_API_KEY` | Fase 3 | Websiteteksten laten schrijven door Claude |
+| `PREVIEW_BASE_URL` | Fase 3 | Optioneel eigen preview-domein, bijv. `https://demo.jouwdomein.nl` |
+| `QA_BROWSER` | Fase 3 | `false` = browsercontrole overslaan |
 | `RESEND_API_KEY` | Fase 4 | E-mail versturen |
 
 Secrets staan nooit in de code. `.env.local` staat in `.gitignore`.
@@ -422,3 +425,112 @@ die SKU. Controleer de actuele prijs op <https://developers.google.com/maps/bill
 
 Met de standaardinstellingen kost een volledige zoekactie dus ongeveer **$0,65**, en valt hij binnen het gratis
 tegoed zolang je onder ~50 zoekacties per maand blijft.
+
+---
+
+# FASE 3 SETUP: AI-websitegenerator, QA en preview
+
+## Hoe het werkt
+
+1. Jij klikt bij een lead op **Approve & maak website** (of later **Opnieuw genereren**).
+2. **Voorwaarden:** de lead is goedgekeurd, staat niet op de afmeldlijst, heeft geen professionele website, heeft
+   geen status SOLD/REJECTED/SKIPPED en is geen demo-lead buiten demo-modus. De daglimiet is nog niet bereikt.
+3. **Claude schrijft alleen de teksten**, als gevalideerde JSON (`content-schema.ts`):
+   - meta-titel en -description, hero, over ons, diensten, "waarom wij" en afsluiting
+   - een stijlkeuze uit de toegestane opties
+
+   Claude krijgt alleen echte gegevens: naam, branche, plaats, beschrijving, titel/description van de oude site en
+   Google-beoordeling. Model `claude-opus-5-5` (instelbaar), effort `medium`. Bij een weigering door de
+   veiligheidsfilters probeert de API automatisch een ander model (`fallbacks: "default"`).
+4. **Feiten komen nooit van de AI.** Naam, telefoon, e-mail, adres, openingstijden, beoordeling en Maps-link worden
+   rechtstreeks uit de database gerenderd. Secties zonder echte data (geen openingstijden of reviews) vallen weg.
+   Er worden geen reviews verzonnen: alleen het echte Google-cijfer met een link naar Google.
+5. **Elke branche krijgt een eigen site**, op basis van het branche-profiel (`profiles.ts`), dus niet één template:
+   - eigen secties en volgorde (een restaurant: sfeer, openingstijden en reserveren; een garage: diensten en
+     afspraak; een rijschool: proefles; vaklieden: offerte)
+   - een eigen CTA en eigen kleurpaletten, lettertypes en layouts
+   - per bedrijf een vaste maar andere variant
+6. **Techniek van de gegenereerde site:**
+   - één HTML-bestand met inline CSS, zonder externe scripts, fonts, iframes of foto's (geen gekopieerd beeld)
+   - responsive met een vaste belknop op mobiel
+   - SEO-basis met LocalBusiness-structured data
+   - korte animaties die uit gaan bij `prefers-reduced-motion`
+7. **Automatische kwaliteitscontrole** (`qa.ts` + `browser-qa.ts`):
+
+   | Check | Bij falen |
+   |---|---|
+   | Geen verzonnen claims: jaartallen, "sinds", jaren ervaring, prijzen, %, keurmerken (BOVAG e.d.), garanties, superlatieven, aantallen klanten, citaten, contactgegevens in de tekst | AI repareert |
+   | Geen placeholders (lorem ipsum, `[naam]`, TODO…) | AI repareert |
+   | Bedrijfsnaam, telefoon (`tel:`), e-mail, adres, openingstijden en beoordeling exact gelijk aan de database | Handmatig |
+   | Geen kapotte links of ankers; alleen toegestane externe domeinen | Handmatig |
+   | Duidelijke CTA's, SEO-basis, mobiele viewport, compacte pagina, geen externe bronnen | Handmatig/AI |
+   | Websitescore ≥ 75 volgens de website-checker uit Fase 2 | Handmatig |
+   | Browser (Playwright): geen console errors of mislukte requests, geen horizontaal scrollen op 390 px en 1366 px, hoofdtekst zichtbaar boven de vouw, laadtijd | Handmatig |
+   | HTTPS (verplicht in productie, lokaal een waarschuwing) | Handmatig |
+
+8. **Bij falen:**
+   - Tekstproblemen worden **automatisch gerepareerd**: Claude krijgt de exacte bevindingen terug, maximaal 3 keer.
+   - Lukt het daarna nog niet, of is het geen tekstprobleem: de website-status wordt `needs_review` en de lead
+     `NEEDS_REVIEW` met de reden. **Er wordt dan niets gepubliceerd** (en dus later niets gemaild).
+   - Een eerder gepubliceerde versie blijft online als een nieuwe versie faalt. De link kan immers al gemaild zijn.
+9. **Bij succes:**
+   - website-status `published`
+   - publieke preview op `<APP_BASE_URL>/demo/<bedrijf>-<code>`, of `<PREVIEW_BASE_URL>/<bedrijf>-<code>`
+   - lead-status `WEBSITE_READY`
+
+   De willekeurige code voorkomt dat iemand previews van andere bedrijven kan raden. Bij opnieuw genereren blijft
+   de link hetzelfde.
+
+**De preview:**
+- bereikbaar zonder login, met `noindex` (komt niet in Google)
+- strikte Content-Security-Policy, en geen JavaScript nodig
+- een balk bovenaan: "Voorbeeldwebsite … vrijblijvend gemaakt door <jouw bedrijfsnaam>"
+
+**Afzonderlijk publiceren:** met **Download HTML** krijg je de site als één bestand, zonder voorbeeldbalk en zonder
+noindex. Dat kun je na verkoop overal hosten (Vercel, Netlify, elke webhosting) of op het eigen domein van de klant
+zetten.
+
+## 1. Claude API-key
+
+1. Ga naar <https://console.anthropic.com/> → *API Keys* → **Create Key**, bijv. met de naam `outreach-server`.
+2. Zet een **spend limit** onder *Plans & Billing → Limits*, bijv. $10 per maand.
+3. Zet `ANTHROPIC_API_KEY=sk-ant-...` in `.env.local`, en op Vercel als environment variable. De key wordt alleen
+   server-side gebruikt.
+
+## 2. Migratie
+
+```bash
+npm run db:migrate   # 003_website_generator.sql
+```
+
+Dit voegt aan `websites` toe: `html`, `generator`, `model`, tokens, `generation_ms` en `qa_passed`, plus een
+garantie dat er per bedrijf maar één actieve website is. Aan `settings` worden `ai_model` en
+`max_generations_per_day` toegevoegd. Daarnaast komt er een nieuwe tabel `generation_events`, voor de daglimiet en
+het verbruik.
+
+## 3. Preview-domein (optioneel)
+
+Standaard staan previews op `https://<dashboard-domein>/demo/<slug>`. Wil je een eigen domein, bijv.
+`demo.jouwdomein.nl`:
+
+1. Vercel → Project → *Settings → Domains* → voeg `demo.jouwdomein.nl` toe (hetzelfde project) en zet de CNAME.
+2. Zet `PREVIEW_BASE_URL=https://demo.jouwdomein.nl`.
+
+Op dat domein is alleen `/<slug>` bereikbaar, dus geen dashboard of API. HTTPS regelt Vercel automatisch.
+
+## 4. Demo-modus
+
+`DEMO_MODE=true` gebruikt een tekstgenerator zonder AI. Die is gratis en deterministisch, en is bedoeld om de flow
+te testen. Echte teksten komen alleen van Claude.
+
+## 5. Kosten en limieten
+
+- **Daglimiet:** standaard maximaal **20 AI-generaties per dag**, in te stellen onder *Instellingen →
+  Websitegenerator*. Elke poging telt mee, ook reparaties.
+- **Verbruik:** het tokenverbruik per website staat bij de lead.
+- **Schatting:** één generatie met Claude Opus 5.5 ($4 / $20 per miljoen input/output-tokens) gebruikt naar
+  verwachting enkele duizenden tokens. Dat is ongeveer **$0,05-0,15 per website**, en meer als er reparaties nodig
+  zijn. Dit is een schatting; het werkelijke verbruik zie je per website in het dashboard.
+- **Browsercontrole:** Playwright draait waar een browser beschikbaar is (lokaal, een eigen server). Op Vercel is
+  die er niet; daar wordt de browsercontrole overgeslagen en als waarschuwing gemeld. Alle overige checks blijven
+  verplicht.

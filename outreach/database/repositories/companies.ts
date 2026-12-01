@@ -144,7 +144,14 @@ export async function getCompanyDetail(id: string) {
   const company = await getCompany(id);
   if (!company) return null;
   const [websites, outreach, sales] = await Promise.all([
-    query<Website>(`select * from websites where company_id = $1 order by created_at desc`, [id]),
+    // Zonder de (grote) html-kolom.
+    query<Website>(
+      `select id, company_id, slug, preview_url, production_url, status, template, qa_report, revision_count,
+              repair_attempts, error, generated_at, published_at, created_at, updated_at, generator, model,
+              input_tokens, output_tokens, generation_ms, qa_passed, null::jsonb as content
+         from websites where company_id = $1 order by created_at desc`,
+      [id],
+    ),
     query<Outreach>(`select * from outreach where company_id = $1 order by created_at desc`, [id]),
     query<Sale>(`select * from sales where company_id = $1 order by sold_at desc`, [id]),
   ]);
