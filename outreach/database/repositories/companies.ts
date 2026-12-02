@@ -349,10 +349,19 @@ export async function updateCompany(id: string, input: CompanyUpdate): Promise<C
  * - verkoop: SOLD maakt een sale aan tegen de prijs uit settings; weg van
  *   SOLD annuleert die sale (omzet blijft dus kloppen).
  */
+export interface SaleOptions {
+  /** Afwijkend verkoopbedrag (standaard: prijs uit settings). */
+  amountCents?: number;
+  /** Optioneel onderhoud/hosting als terugkerende dienst. */
+  maintenance?: { amountCents: number; interval: "month" | "year" } | null;
+  notes?: string | null;
+}
+
 export async function changeStatus(
   id: string,
   to: CompanyStatus,
   reason?: string | null,
+  sale: SaleOptions = {},
 ): Promise<Company> {
   return transaction(async (client) => {
     const res = await client.query<Company>(`select * from companies where id = $1 for update`, [id]);
@@ -374,14 +383,27 @@ export async function changeStatus(
         [id],
       );
       await client.query(
-        `insert into sales (company_id, website_id, kind, amount_cents, currency)
-         values ($1, $2, 'website', $3, $4)
+        `insert into sales (company_id, website_id, kind, amount_cents, currency, notes)
+         values ($1, $2, 'website', $3, $4, $5)
          on conflict (company_id) where kind = 'website' and cancelled_at is null do nothing`,
-        [id, website.rows[0]?.id ?? null, price_cents, currency],
+        [id, website.rows[0]?.id ?? null, sale.amountCents ?? price_cents, currency, sale.notes ?? null],
       );
+      if (sale.maintenance && sale.maintenance.amountCents > 0) {
+        await client.query(
+          `insert into sales (company_id, website_id, kind, amount_cents, currency, billing_interval, notes)
+           values ($1, $2, 'maintenance', $3, $4, $5, 'Onderhoud/hosting')`,
+          [id, website.rows[0]?.id ?? null, sale.maintenance.amountCents, currency, sale.maintenance.interval],
+        );
+      }
     } else if (company.status === "SOLD") {
+      await client.query(`update sales set cancelled_at = now() where company_id = $1 and cancelled_at is null`, [id]);
+    }
+
+    // Een reactie, interesse of verkoop telt als "gereageerd" op de verstuurde mail.
+    if (["REPLIED", "INTERESTED", "SOLD"].includes(to)) {
       await client.query(
-        `update sales set cancelled_at = now() where company_id = $1 and kind = 'website' and cancelled_at is null`,
+        `update outreach set replied = true, replied_at = coalesce(replied_at, now())
+          where company_id = $1 and kind = 'initial' and superseded = false and sent_at is not null and replied = false`,
         [id],
       );
     }

@@ -30,6 +30,8 @@ export function SettingsForm({ settings, previewBase }: { settings: Settings; pr
     places_cost_per_1000_usd: String(settings.places_cost_per_1000_usd),
     ai_model: settings.ai_model,
     max_generations_per_day: String(settings.max_generations_per_day),
+    track_clicks: settings.track_clicks,
+    track_opens: settings.track_opens,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,6 +70,8 @@ export function SettingsForm({ settings, previewBase }: { settings: Settings; pr
           places_cost_per_1000_usd: v.places_cost_per_1000_usd.replace(",", "."),
           ai_model: v.ai_model,
           max_generations_per_day: v.max_generations_per_day,
+          track_clicks: v.track_clicks,
+          track_opens: v.track_opens,
         },
       });
       setSaved(true);
@@ -187,6 +191,19 @@ export function SettingsForm({ settings, previewBase }: { settings: Settings; pr
           {input("sender_phone", "Jouw telefoonnummer", { type: "tel" })}
           {input("sender_kvk_number", "Jouw KvK-nummer")}
           {input("sender_address", "Jouw vestigingsadres")}
+          <div className="space-y-2 sm:col-span-2">
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={v.track_clicks} onChange={(e) => set("track_clicks", e.target.checked)} />
+              <span>Kliks op de voorbeeldlink meten (via een eigen doorverwijzing; linkscanners worden uitgefilterd).</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1" checked={v.track_opens} onChange={(e) => set("track_opens", e.target.checked)} />
+              <span>
+                Opens meten met een trackingpixel. <strong>Standaard uit:</strong> onder de ePrivacy-regels is daarvoor in principe
+                toestemming nodig, en Apple Mail geeft veel valse opens.
+              </span>
+            </label>
+          </div>
           {input("daily_limit", "Max. e-mails per dag", { type: "number", hint: "Standaard 10. Rustig opbouwen beschermt je domeinreputatie." })}
           <div>
             <span className="label">Preview-URL&apos;s</span>

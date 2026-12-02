@@ -33,6 +33,7 @@ import { isDemoMode } from "../demo";
 import type { SiteContent } from "../website-generator/content-schema";
 import { complianceFooter, composeDraft, renderEmail, validateDraft, type DraftEmail } from "./compose";
 import { DemoEmailProvider, EmailSendError, ResendProvider, type EmailProvider } from "./providers";
+import { openPixelUrl, trackingUrl } from "../tracking/tracking.service";
 
 const DAILY_LIMIT_LOCK = 735_101; // advisory lock: één verzending tegelijk tegen de daglimiet
 const STALE_SENDING_MINUTES = 10;
@@ -305,7 +306,11 @@ export async function sendOutreach(outreachId: string, opts: SendOptions = {}, p
     }
 
     const footer = complianceFooter(settings, unsubscribeUrl(o.unsubscribe_token));
-    const rendered = renderEmail(o.body, footer);
+    const previewUrl = website?.preview_url ?? null;
+    const rendered = renderEmail(o.body, footer, {
+      hrefFor: settings.track_clicks && previewUrl ? (url) => (url === previewUrl ? trackingUrl(o.tracking_token) : url) : undefined,
+      openPixelUrl: settings.track_opens ? openPixelUrl(o.tracking_token) : null,
+    });
     const from = `${settings.email_sender_name} <${settings.email_sender_address}>`;
     const claimed = await updateOutreach(
       o.id,
@@ -347,6 +352,7 @@ export async function sendOutreach(outreachId: string, opts: SendOptions = {}, p
       tags: { kind: "initial", company: company.slug },
     });
     const sent = await updateOutreach(o.id, { status: "sent", sent_at: "now()", provider: p.name, provider_message_id: id, error: null });
+    await query(`insert into email_events (outreach_id, type, source, data) values ($1, 'sent', 'app', $2)`, [o.id, JSON.stringify({ provider: p.name, id })]);
     await setCompanyStatus(
       company.id,
       company.status,

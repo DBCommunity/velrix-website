@@ -50,7 +50,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
         <StatCard label="Link clicks" value={stats.link_clicks} sub={formatPercent(stats.click_rate)} />
         <StatCard label="Replies" value={stats.replies} sub={formatPercent(stats.response_rate)} />
         <StatCard label="Sales" value={stats.sales} sub={formatPercent(stats.conversion_rate)} />
-        <StatCard label="Revenue" value={formatEuro(stats.revenue_cents)} highlight />
+        <StatCard label="Revenue" value={formatEuro(stats.revenue_cents)} sub={stats.mrr_cents ? `+ ${formatEuro(stats.mrr_cents)}/mnd` : undefined} highlight />
       </section>
 
       {stats.needs_review > 0 && (

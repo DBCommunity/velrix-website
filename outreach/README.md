@@ -3,9 +3,9 @@
 Systeem om lokale bedrijven zonder (goede) website te vinden, er een demo-website voor te maken en ze één keer
 persoonlijk te mailen, met een dashboard dat alles bijhoudt.
 
-> **Status: Fase 4 klaar.** Dashboard (Fase 1), lead finder en scoring (Fase 2), AI-websitegenerator met QA en
-> preview (Fase 3), en verkoopmail met "Approve & Send" via Resend (Fase 4) werken. Tracking en analytics (Fase 5)
-> volgen.
+> **Status: Fase 5 klaar.** Dashboard, lead finder en scoring, AI-websitegenerator met QA en preview,
+> verkoopmail met "Approve & Send", en tracking, verkooppipeline en analytics werken. Fase 6 (polish, security,
+> testing, documentatie) volgt.
 
 | Fase | Inhoud | Status |
 |---|---|---|
@@ -13,7 +13,7 @@ persoonlijk te mailen, met een dashboard dat alles bijhoudt.
 | 2 | Lead finder, website-checker, lead scoring, compliance-classificatie | ✅ |
 | 3 | AI-websitegenerator, QA, preview-deployment | ✅ |
 | 4 | E-mailgenerator, Resend, "Approve & Send" | ✅ |
-| 5 | Tracking, analytics, sales pipeline | ⏳ |
+| 5 | Tracking, analytics, sales pipeline | ✅ |
 | 6 | Polish, security, tests, documentatie | ⏳ |
 
 ## Stack
@@ -37,17 +37,18 @@ outreach/
 │       ├── website-generator/ # profiles, content-schema, content-generator (Claude/demo), render,
 │       │                      # qa, browser-qa, website-generator.service (orkestratie)
 │       ├── email/             # compose (verkoopmail), providers (Resend/demo), outreach.service
+│       ├── tracking/          # kliks, opens (optioneel), Resend-webhooks, reacties, verkoop
 │       ├── compliance/        # contact-classifier (SAFE_TO_REVIEW / NEEDS_REVIEW / DO_NOT_CONTACT / WEBSITE_ONLY)
 │       └── util/              # retry (exponential backoff), batch (concurrency)
 ├── database/
-│   ├── migrations/        # 001_init … 004_email_outreach.sql
+│   ├── migrations/        # 001_init … 005_tracking_pipeline.sql
 │   ├── repositories/      # Alle databasequeries (companies, settings, optOuts, stats, activity, discovery)
 │   ├── migrate.ts         # npm run db:migrate
 │   └── seed.ts            # npm run db:seed (optionele demo-data op example.com)
 ├── website-generator/     # verwijzing naar lib/services/website-generator
 ├── templates/             # verwijzing naar profiles.ts / render.ts
 ├── email/                 # verwijzing naar lib/services/email
-├── analytics/             # Fase 5
+├── analytics/             # verwijzing naar repositories/analytics.ts
 ├── services/              # Orkestratie generator/e-mail (vanaf Fase 3)
 ├── tests/                 # Vitest
 └── middleware.ts          # Beschermt dashboard + API met login
@@ -84,6 +85,7 @@ npm run dev                    # http://localhost:3000
 | `PREVIEW_BASE_URL` | Fase 3 | Optioneel eigen preview-domein, bijv. `https://demo.jouwdomein.nl` |
 | `QA_BROWSER` | Fase 3 | `false` = browsercontrole overslaan |
 | `RESEND_API_KEY` | Fase 4 | E-mail versturen via Resend |
+| `RESEND_WEBHOOK_SECRET` | Fase 5 | Handtekening van Resend-webhooks controleren |
 
 Secrets staan nooit in de code. `.env.local` staat in `.gitignore`.
 
@@ -645,3 +647,73 @@ voorwaarden toegestaan: herkenbare afzender, identificatie en een werkende afmel
 en natuurlijke personen** is in principe vooraf toestemming nodig (art. 11.7 Telecommunicatiewet). Daarom komt een
 lead alleen zonder extra stap door de controle bij een algemeen adres van een vastgestelde rechtspersoon. In alle
 andere gevallen (`NEEDS_REVIEW`) moet jij expliciet bevestigen wat je gecontroleerd hebt.
+
+---
+
+# FASE 5 SETUP: tracking, pipeline en analytics
+
+## Wat er gemeten wordt
+
+| Gebeurtenis | Hoe | Effect |
+|---|---|---|
+| **Klik op de voorbeeldlink** | Eigen doorverwijzing `/r/<token>`. In de HTML-mail blijft de zichtbare link de preview-URL; alleen de `href` loopt via de redirect. De platte-tekstversie bevat geen tracking. | `clicked` en de klikteller; de lead gaat automatisch naar **CLICKED** |
+| **Linkscanners** (Outlook Safe Links, Proofpoint, Mimecast, Barracuda, …) | Herkend aan de user-agent, aan HEAD-verzoeken en aan kliks binnen 20 seconden na verzending | Wel gelogd (`suspected_bot`), telt **niet** als klik |
+| **Afgeleverd** | Resend-webhook `email.delivered` | `delivered_at` |
+| **Bounce** | Resend-webhook `email.bounced` | Mail `bounced`. Bij een harde bounce gaat het adres op de afmeldlijst. De lead krijgt **NEEDS_REVIEW** |
+| **Spamklacht** | Resend-webhook `email.complained` | Op de afmeldlijst; lead **REJECTED** |
+| **Open** | Optionele trackingpixel `/o/<token>.gif`, **standaard uit** | `opened`; lead **OPENED** |
+| **Reactie, interesse, geen interesse** | Knoppen in de Pipeline of op de lead-pagina | **REPLIED**, **INTERESTED** of **REJECTED** (optioneel ook op de afmeldlijst) |
+| **Verkoop** | "Verkocht…": prijs (standaard €200) en optioneel onderhoud/hosting per maand of jaar | **SOLD**; eenmalige omzet en terugkerende omzet (MRR) |
+
+**Regels voor de automatische stappen:**
+- Ze gaan alleen vooruit: een klik zet een lead met status INTERESTED nooit terug naar CLICKED.
+- Elke webhook wordt maar één keer verwerkt, op basis van de `svix-id`.
+- Zet je een verkoop terug naar een andere status, dan worden de bijbehorende verkopen geannuleerd en klopt de omzet
+  weer.
+
+**Waarom open-tracking standaard uit staat:** volgens de Autoriteit Persoonsgegevens vallen trackingpixels in
+e-mail onder de cookieregels (art. 11.7a Telecommunicatiewet), en daarvoor is in principe toestemming nodig.
+Bovendien laadt Apple Mail pixels automatisch, wat veel valse opens geeft. Kliks meten via een doorverwijzing is
+betrouwbaarder. Je kunt beide aan- of uitzetten onder *Instellingen → Afzender & e-mail*.
+
+## Resend-webhook instellen
+
+1. Ga in Resend naar *Webhooks → Add Endpoint*. Vul als URL `https://<jouw-dashboard-domein>/api/webhooks/resend`
+   in.
+2. Vink de events aan: `email.delivered`, `email.bounced`, `email.complained`, en eventueel `email.opened` en
+   `email.clicked`.
+3. Kopieer het **Signing Secret** (`whsec_…`) naar `RESEND_WEBHOOK_SECRET`, in `.env.local` en op Vercel.
+
+Zonder geldige handtekening weigert de route elk verzoek. Is het secret niet ingesteld, dan antwoordt de route met
+503, zodat Resend het later opnieuw probeert.
+
+## Migratie
+
+```bash
+npm run db:migrate   # 005_tracking_pipeline.sql
+```
+
+Dit voegt aan `outreach` toe: tellers en `delivered_at`, `bounced_at`, `complained_at` en `reply_note`. Daarnaast
+komen er een nieuwe tabel `email_events` (de volledige audit trail), een `billing_interval` op `sales`, en
+`track_clicks` (aan) en `track_opens` (uit) in settings.
+
+## Dashboard
+
+- **Pipeline** (`/dashboard/pipeline`): de kolommen zijn Website klaar → Gemaild → Website bekeken → Gereageerd →
+  Interesse → Verkocht → Afgewezen. Per kaart zie je wanneer er gemaild is, hoe vaak de website bekeken is, de
+  omzet en een eventuele afmelding. De knoppen staan direct op de kaart.
+- **Analytics** (`/dashboard/analytics`):
+  - kerncijfers: eenmalige omzet, MRR, conversie, response rate, click rate en open rate
+  - de funnel van gevonden bedrijf tot verkoop, met conversie per stap
+  - een omzetprognose: aantal verkopen × prijs, voor 10, 25, 50 en 100 verkopen
+  - e-mailgezondheid: aflevering, bounces, klachten, afmeldingen en gefilterde scannerkliks
+  - kosten (Google Places en Claude) tegenover de omzet
+  - tabellen per branche en per week
+- **Lead-pagina:** het blok *Opvolging* toont aflevering, kliks, opens (als die aan staan), reacties en bounces, met
+  dezelfde knoppen.
+
+**Definities:**
+- Conversie = verkopen ná een mail ÷ verstuurde mails.
+- Verkopen zonder mail (bijvoorbeeld via een telefoontje) tellen wél mee in de omzet, maar niet in de funnel; ze
+  worden apart vermeld.
+- Omzet op het dashboard = alleen eenmalige verkopen; terugkerende omzet staat er apart als "+ € x/mnd".

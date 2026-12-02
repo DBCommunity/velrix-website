@@ -171,20 +171,28 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function linkify(escaped: string): string {
-  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (url) => `<a href="${url}">${url}</a>`);
+function linkify(escaped: string, hrefFor: (url: string) => string = (u) => u): string {
+  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (url) => `<a href="${hrefFor(url)}">${url}</a>`);
+}
+
+export interface RenderEmailOptions {
+  /** Kliktracking: de zichtbare link blijft gelijk, alleen de href gaat via de redirect. */
+  hrefFor?: (url: string) => string;
+  /** Optionele open-pixel (standaard uit). */
+  openPixelUrl?: string | null;
 }
 
 /** Plain text + eenvoudige, persoonlijk ogende HTML (goed voor deliverability). */
-export function renderEmail(body: string, footer: string): { text: string; html: string } {
+export function renderEmail(body: string, footer: string, opts: RenderEmailOptions = {}): { text: string; html: string } {
   const text = `${body.trim()}\n\n${footer}`;
   const paragraphs = body
     .trim()
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px">${linkify(escapeHtml(p)).replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<p style="margin:0 0 14px">${linkify(escapeHtml(p), opts.hrefFor).replace(/\n/g, "<br>")}</p>`)
     .join("\n");
   const foot = `<p style="margin:24px 0 0;color:#6b7280;font-size:12px;line-height:1.5">${linkify(escapeHtml(footer.replace(/^--\n/, ""))).replace(/\n/g, "<br>")}</p>`;
-  const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#111">${paragraphs}\n${foot}</body></html>`;
+  const pixel = opts.openPixelUrl ? `<img src="${opts.openPixelUrl}" width="1" height="1" alt="" style="display:block;border:0">` : "";
+  const html = `<!doctype html><html lang="nl"><head><meta charset="utf-8"></head><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#111">${paragraphs}\n${foot}${pixel}</body></html>`;
   return { text, html };
 }
 

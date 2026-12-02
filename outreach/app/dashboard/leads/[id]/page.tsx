@@ -5,6 +5,7 @@ import { CompanyActions } from "@/components/CompanyActions";
 import { ClassificationBadge } from "@/components/ClassificationBadge";
 import { CompanyForm } from "@/components/CompanyForm";
 import { LeadAnalysis } from "@/components/LeadAnalysis";
+import { DealActions } from "@/components/DealActions";
 import { OutreachPanel } from "@/components/OutreachPanel";
 import { WebsitePanel, type WebsitePanelData } from "@/components/WebsitePanel";
 import { getSettings } from "@/database/repositories/settings";
@@ -207,12 +208,40 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
             history={outreach.map((o) => ({ id: o.id, subject: o.subject, status: o.status, sent_at: o.sent_at, superseded: o.superseded }))}
           />
 
+          {activeOutreach?.sent_at && (
+            <section className="card space-y-3 p-5" data-testid="followup-panel">
+              <h2 className="font-semibold">Opvolging</h2>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+                <div><dt className="text-xs text-slate-500">Verstuurd</dt><dd>{formatDateTime(activeOutreach.sent_at)}</dd></div>
+                <div><dt className="text-xs text-slate-500">Afgeleverd</dt><dd>{activeOutreach.delivered_at ? formatDateTime(activeOutreach.delivered_at) : "—"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Website bekeken</dt><dd>{activeOutreach.clicked ? `${activeOutreach.click_count}× (eerst ${formatDateTime(activeOutreach.clicked_at)})` : "nog niet"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Geopend</dt><dd>{settings.track_opens ? (activeOutreach.opened ? "ja" : "nog niet") : "niet gemeten"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Reactie</dt><dd>{activeOutreach.replied ? formatDateTime(activeOutreach.replied_at) : "nog niet"}</dd></div>
+                <div><dt className="text-xs text-slate-500">Bounce</dt><dd>{activeOutreach.bounced_at ? `ja (${activeOutreach.bounce_type ?? "onbekend"})` : "nee"}</dd></div>
+              </dl>
+              {activeOutreach.reply_note && <p className="text-sm text-slate-700">Notitie: {activeOutreach.reply_note}</p>}
+              <DealActions
+                companyId={company.id}
+                outreachId={activeOutreach.id}
+                status={company.status}
+                defaultPriceCents={settings.price_cents}
+                maintenanceDefault={
+                  settings.maintenance_offer_enabled && settings.maintenance_price_cents
+                    ? { amountCents: settings.maintenance_price_cents, interval: settings.maintenance_interval }
+                    : null
+                }
+              />
+            </section>
+          )}
+
           {sales.length > 0 && (
             <section className="card p-5 text-sm">
               <h2 className="font-semibold">Verkopen</h2>
               {sales.map((s) => (
                 <div key={s.id} className={s.cancelled_at ? "text-slate-400 line-through" : ""}>
-                  {s.kind} · {formatEuro(s.amount_cents, s.currency)} · {formatDateTime(s.sold_at)}
+                  {s.kind === "website" ? "Website" : "Onderhoud/hosting"} · {formatEuro(s.amount_cents, s.currency)}
+                  {s.billing_interval && s.billing_interval !== "once" ? ` per ${s.billing_interval === "month" ? "maand" : "jaar"}` : " eenmalig"} ·{" "}
+                  {formatDateTime(s.sold_at)}
                 </div>
               ))}
             </section>

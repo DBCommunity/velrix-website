@@ -25,7 +25,7 @@ export async function updateSettings(input: SettingsInput): Promise<Settings> {
         sender_company_name = $13, sender_phone = $14, sender_kvk_number = $15,
         sender_address = $16, daily_limit = $17, preview_base_url = $18,
         max_leads_per_search = $19, max_website_checks_per_run = $20, places_cost_per_1000_usd = $21,
-        ai_model = $22, max_generations_per_day = $23,
+        ai_model = $22, max_generations_per_day = $23, track_clicks = $24, track_opens = $25,
         geocoded_location = case when location = $1 and $2::float8 is null then geocoded_location else null end
       where id = true
       returning *`,
@@ -53,6 +53,8 @@ export async function updateSettings(input: SettingsInput): Promise<Settings> {
       input.places_cost_per_1000_usd,
       input.ai_model,
       input.max_generations_per_day,
+      input.track_clicks,
+      input.track_opens,
     ],
   );
   return row!;

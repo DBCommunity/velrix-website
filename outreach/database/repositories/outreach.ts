@@ -12,6 +12,13 @@ export interface OutreachRow extends Outreach {
   review_confirmed_at: string | null;
   review_note: string | null;
   unsubscribed_at: string | null;
+  click_count: number;
+  open_count: number;
+  delivered_at: string | null;
+  bounced_at: string | null;
+  bounce_type: string | null;
+  complained_at: string | null;
+  reply_note: string | null;
   provider: string | null;
   provider_message_id: string | null;
 }

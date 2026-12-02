@@ -124,6 +124,8 @@ export const settingsSchema = z.object({
   places_cost_per_1000_usd: z.coerce.number().min(0).max(1000),
   ai_model: z.string().trim().regex(/^claude-[a-z0-9.-]+$/, "Ongeldige model-ID").max(60).default("claude-opus-5-5"),
   max_generations_per_day: z.coerce.number().int().min(0).max(500).default(20),
+  track_clicks: z.boolean().default(true),
+  track_opens: z.boolean().default(false),
 });
 
 export const discoverSchema = z.object({

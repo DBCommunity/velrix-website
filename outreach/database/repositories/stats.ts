@@ -14,6 +14,7 @@ export interface DashboardStats {
   replies: number;
   sales: number;
   revenue_cents: number;
+  mrr_cents: number;
   open_rate: number | null;
   click_rate: number | null;
   response_rate: number | null;
@@ -40,7 +41,9 @@ export async function getDashboardStats(): Promise<DashboardStats> {
       (select count(*) from outreach where sent_at is not null and clicked)            as link_clicks,
       (select count(*) from outreach where sent_at is not null and replied)            as replies,
       (select count(*) from sales where kind = 'website' and cancelled_at is null)     as sales,
-      (select coalesce(sum(amount_cents), 0) from sales where cancelled_at is null)    as revenue_cents
+      (select coalesce(sum(amount_cents), 0) from sales where cancelled_at is null and billing_interval = 'once') as revenue_cents,
+      (select coalesce(sum(case billing_interval when 'month' then amount_cents else amount_cents / 12 end), 0)
+         from sales where cancelled_at is null and billing_interval <> 'once') as mrr_cents
   `);
   const n = (k: string) => Number(row?.[k] ?? 0);
   const sent = n("emails_sent");
@@ -58,6 +61,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     replies: n("replies"),
     sales: n("sales"),
     revenue_cents: n("revenue_cents"),
+    mrr_cents: n("mrr_cents"),
     open_rate: rate(n("emails_opened"), sent),
     click_rate: rate(n("link_clicks"), sent),
     response_rate: rate(n("replies"), sent),

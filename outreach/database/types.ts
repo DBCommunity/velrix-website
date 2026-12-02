@@ -128,6 +128,8 @@ export interface Settings {
   places_cost_per_1000_usd: string;
   geocoded_location: string | null;
   ai_model: string;
+  track_clicks: boolean;
+  track_opens: boolean;
   max_generations_per_day: number;
   updated_at: string;
 }
@@ -160,4 +162,5 @@ export interface Sale {
   currency: string;
   sold_at: string;
   cancelled_at: string | null;
+  billing_interval?: "once" | "month" | "year";
 }
